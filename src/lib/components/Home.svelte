@@ -9,6 +9,8 @@
   import type { Peer } from "#lib/types.ts";
 
   const online = $derived(devices.peers.filter((p) => p.online));
+  /** Perangkat tersimpan yang sedang tidak terjangkau — tetap ditampilkan agar tidak "hilang". */
+  const offline = $derived(devices.peers.filter((p) => !p.online));
   const count = (via: Peer["via"]) => online.filter((p) => p.via === via).length;
   const breakdown = $derived(
     [
@@ -29,7 +31,10 @@
   /** Tidak ada perangkat sama sekali → arahkan ke "Add a remote device". */
   function noDevices() {
     notice = {
-      text: "No devices found yet. Open Oper on another device on the same network, or add one by IP / tailnet name below.",
+      text:
+        offline.length > 0
+          ? "Your saved devices are offline. Open Oper on them (or start fake_peer), or add another one below."
+          : "No devices found yet. Open Oper on another device on the same network, or add one by IP / tailnet name below.",
     };
     const input = document.getElementById("add-remote");
     input?.scrollIntoView({ block: "center" });
@@ -178,6 +183,25 @@
               <span class="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-white transition group-hover:bg-brand">→</span>
             </span>
           </button>
+        {/each}
+        {#each offline as peer (peer.id)}
+          <div class="relative flex h-48 min-w-0 flex-col rounded-[20px] border border-line p-6 md:h-52">
+            <span class="label flex items-center justify-between text-muted">
+              Offline{peer.paired ? " · paired" : ""}
+              <span class="size-2 rounded-full bg-line"></span>
+            </span>
+            <span class="mt-4 truncate font-display text-[clamp(32px,3.4vw,44px)] leading-tight text-muted uppercase">{peer.name}</span>
+            <span class="mt-auto flex items-center justify-between gap-3">
+              <span class="label truncate text-muted">{peer.addrs[0] ?? peer.id.replace(/^manual:/, "")} · {peer.via}</span>
+              {#if peer.via !== "lan"}
+                <button
+                  class="label shrink-0 rounded-full border border-line px-3 py-1.5 text-muted hover:border-brand hover:text-brand"
+                  aria-label="Remove {peer.name}"
+                  onclick={() => devices.remove(peer.id)}>Remove</button
+                >
+              {/if}
+            </span>
+          </div>
         {/each}
         <div
           class="flex h-48 flex-col justify-center rounded-[20px] border border-dashed p-6 md:h-52

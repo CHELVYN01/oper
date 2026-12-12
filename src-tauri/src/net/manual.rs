@@ -43,7 +43,7 @@ pub enum TargetError {
     Invalid,
     #[error("Port must be a number from 1 to 65535")]
     BadPort,
-    #[error("This device is already in your list")]
+    #[error("This address is already in your list (shown as offline until Oper runs there)")]
     Duplicate,
     #[error("You can add up to {MAX_MANUAL_PEERS} devices")]
     TooMany,
