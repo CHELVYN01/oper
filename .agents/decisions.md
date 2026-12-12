@@ -36,3 +36,5 @@ Format: tanggal · keputusan · alasan. Jangan dibuka ulang tanpa persetujuan us
 | 2026-12-12 | UI hanya menampilkan fitur yang sudah ada (menu "+" = File & Code snippet; tanpa Pause) | Tombol palsu membingungkan; item lain muncul saat Tahap 1b selesai |
 | 2026-12-12 | Installer dibuat di GitHub Actions (`build.yml`, macOS universal/Windows/Linux), tanpa notarisasi | Tidak perlu Mac/Windows untuk build; notarisasi butuh akun Apple berbayar |
 | 2026-12-12 | macOS: ad-hoc signing (`signingIdentity: "-"`) + `Info.plist` dengan `NSLocalNetworkUsageDescription` & `NSBonjourServices` | Apple Silicon wajib bertanda tangan; macOS 15+ memblokir LAN/mDNS tanpa izin Local Network |
+| 2026-12-12 | Logo = "Swoosh" (bentuk `Brand/Swoosh` dari FigCraft) putih di kotak merah #FF3030; sumber di `design/logo/` | Dipilih user dari 3 konsep; makna: barang "dioper" melesat langsung, tiga ujung = chat/file/folder |
+| 2026-12-12 | Ikon app dibuat dari `design/logo/oper-app-icon.svg` (margin ala grid macOS) via `npx tauri icon` | Satu sumber untuk Linux/macOS/Windows/Android/iOS |
