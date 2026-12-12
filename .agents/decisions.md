@@ -27,4 +27,8 @@ Format: tanggal · keputusan · alasan. Jangan dibuka ulang tanpa persetujuan us
 | 2026-12-12 | Pairing = perbandingan kode 6 digit dari kedua sidik jari, **kedua user wajib konfirmasi**; kode tidak dikirim | Melawan MITM saat pairing pertama |
 | 2026-12-12 | Sesi = koneksi TLS persisten per perangkat, dua arah; sambung ulang otomatis saat kirim | Pesan masuk seketika tanpa polling; tidak perlu dua listener |
 | 2026-12-12 | Waktu pesan = waktu terima lokal; chat maks 64K karakter, 30 pesan/dtk | Jam pengirim tidak dipercaya; teks lebih panjang jadi file (Tahap 1b) |
+| 2026-12-12 | Satu koneksi TLS per transfer file, terpisah dari sesi chat | File besar tidak menahan chat; batal = tutup koneksi |
+| 2026-12-12 | `.part` tersembunyi di Downloads, rename setelah BLAKE3 cocok; `transfer_complete` sebagai konfirmasi akhir | Tidak ada file setengah jadi bernama asli; pengirim tahu pasti berhasil |
+| 2026-12-12 | `fs4` untuk cek ruang disk (lintas OS), sisa minimal 64 MiB | Kecil, tanpa libc khusus |
+| 2026-12-12 | UI hanya "Show in folder", tidak bisa membuka file kiriman | Cegah file berbahaya terjalankan satu klik |
 | 2026-12-12 | Perangkat manual disimpan di `manual_peers.json` (alamat saja) | Tidak perlu ketik ulang; bukan data chat, jadi tidak melanggar "tanpa penyimpanan" |

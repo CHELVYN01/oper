@@ -64,6 +64,7 @@ Perangkat A                                 Perangkat B
 | `file_chunk` | id, index file, offset, data | Stream biner, chunk 1 MiB |
 | `file_done` | id, index file, BLAKE3 | Verifikasi per file |
 | `transfer_pause` / `transfer_resume` / `transfer_cancel` | id transfer | Kontrol dari kedua sisi |
+| `transfer_complete` | id transfer | Penerima → pengirim: semua file tersimpan & hash cocok |
 | `clipboard` | — | Dikirim sebagai `file_offer` (`kind: clipboard`) atau `chat` untuk teks |
 
 Detail lengkap & contoh JSON: `.agents/protocol.md`.
@@ -132,10 +133,10 @@ yang dibundel (mis. Jost) agar sama di Windows/Android.
 - [x] Listener TCP + framing berbatas + handshake `hello` (anti-slowloris, anti-flood)
 - [x] Pairing kode 6 digit + koneksi TLS 1.3 (sertifikat per perangkat, konfirmasi dua sisi)
 - [x] Chat real-time (sesi TLS tetap terbuka, dua arah, mode kode, hanya di memori)
-- [ ] Kirim file (drag-drop + tombol +) dengan kartu Accept/Decline
-- [ ] Streaming per chunk ke `.part` — **tanpa batas ukuran**, banyak file sekaligus
-- [ ] Progress bar + kecepatan + sisa waktu, Cancel, verifikasi BLAKE3 per file
-- [ ] Cek ruang disk sebelum Accept (`no_space`)
+- [x] Kirim file (drag-drop + tombol 📎) dengan kartu Accept/Decline
+- [x] Streaming per chunk ke `.part` — **tanpa batas ukuran**, banyak file sekaligus
+- [x] Progress bar, Cancel, verifikasi BLAKE3 per file (kecepatan & sisa waktu → menyusul)
+- [x] Cek ruang disk sebelum Accept (`no_space`)
 - [ ] Script buka port `firewalld`
 - [ ] Terapkan desain FigCraft "OPER 2026" ke UI (Home + Chat), teks UI bahasa Inggris
 

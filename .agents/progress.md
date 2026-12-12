@@ -8,14 +8,13 @@
 
 ## Berikutnya
 
-- [ ] **Kirim file + kartu Accept/Decline + progress** ← berikutnya — streaming tanpa batas ukuran
-- [ ] Verifikasi BLAKE3 per file, Cancel, cek ruang disk
-- [ ] Terapkan desain FigCraft "OPER 2026" ke UI (teks bahasa Inggris)
+- [ ] **Terapkan desain FigCraft "OPER 2026" ke UI (teks bahasa Inggris)** ← berikutnya (atau script firewalld)
 - [ ] Tahap 1b (lihat PLAN.md §7): folder, resume, clipboard, kode, galeri, menu "+", overlay drop
 - [ ] Script buka port `firewalld`
 
 ## Selesai
 
+- [x] Kirim file tanpa batas ukuran: Accept/Decline, progress, Cancel, cek ruang disk, BLAKE3, drag & drop + 📎
 - [x] Chat real-time: sesi TLS persisten dua arah, mode kode, unread badge, riwayat di memori; perangkat ganda (LAN + manual) tampil sekali
 - [x] Pairing kode 6 digit + TLS 1.3 mutual (aws-lc-rs, X25519MLKEM768), sertifikat dipin, konfirmasi kedua user
 - [x] Listener TCP 53317 + framing `[len][kind][payload]` (maks 4 MiB) + handshake `hello` (proto, timeout 5 dtk, maks 64 koneksi)
@@ -27,6 +26,16 @@
 - [x] UI awal: sidebar perangkat + info perangkat lokal
 
 ## Log sesi
+
+### 2026-12-12 — kirim file (branch `feat/file-transfer`)
+- `net/transfer.rs`: `sanitize_path`, `validate_offer`, `receive_offer`/`receive_files` (penerima),
+  `send_files`/`send_task`/`stream_files` (pengirim), `respond_offer`, `cancel_transfer`.
+- Koneksi TLS terpisah per transfer; server memilih sesi chat vs transfer dari pesan pertama.
+- Pesan baru `transfer_complete`. `ListenerConfig.offer_timeout` (5 mnt). Downloads = folder unduhan OS.
+- Dep: `blake3` (lagi), `fs4` (ruang disk).
+- UI: `TransferCard.svelte`, 📎 (dialog), drag & drop + overlay, "Show in folder" (tanpa izin buka file).
+- `fake_peer` menerima file otomatis ke `<tmp>/oper-fake-<nama>/downloads`.
+- Tes: unit 40 (termasuk kirim 3 MB + file kosong + nama bentrok), pentest 36 (8× tanpa flaky).
 
 ### 2026-12-12 — chat real-time (branch `feat/chat`)
 - `Node`: `sessions` (per device_id), `send_chat` (pakai sesi atau sambung ulang), `is_connected`,

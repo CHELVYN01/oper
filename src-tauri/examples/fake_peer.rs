@@ -7,7 +7,8 @@
 //! - tambah manual `127.0.0.1:53399` → tampil online dengan nama perangkat palsu ini;
 //! - tekan **Pair** di app → kode tercetak di sini dan **disetujui otomatis**
 //!   (hanya untuk uji; app asli selalu menunggu user);
-//! - kirim chat setelah paired → dicetak di sini dan dibalas `echo: …`.
+//! - kirim chat setelah paired → dicetak di sini dan dibalas `echo: …`;
+//! - kirim file → diterima otomatis ke `<tmp>/oper-fake-<nama>/downloads`.
 
 use std::sync::{Arc, Mutex, Weak};
 
@@ -79,6 +80,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
             }
             NodeEvent::TrustChanged => {}
+            // Kiriman file: terima otomatis ke folder fake_peer.
+            NodeEvent::FileOffer {
+                transfer,
+                files,
+                total,
+                ..
+            } => {
+                println!(
+                    ">> Kiriman {} file ({total} byte) — diterima otomatis",
+                    files.len()
+                );
+                if let Some(n) = me2.lock().ok().and_then(|w| w.upgrade()) {
+                    n.respond_offer(&transfer, true);
+                }
+            }
+            NodeEvent::TransferDone {
+                ok, reason, saved, ..
+            } => {
+                if ok {
+                    for path in saved {
+                        println!(">> Tersimpan: {path}");
+                    }
+                } else {
+                    println!(">> Transfer gagal: {}", reason.unwrap_or_default());
+                }
+            }
+            NodeEvent::TransferOutgoing { .. } | NodeEvent::TransferProgress { .. } => {}
             // Bot echo: balas setiap chat lewat sesi yang sama.
             NodeEvent::Chat {
                 peer_id,
@@ -99,6 +127,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
     )?;
     *me.lock().map_err(|_| "lock")? = Arc::downgrade(&node);
+    node.set_download_dir(dir.join("downloads"));
+    println!("File masuk disimpan di {}", node.download_dir().display());
     let listener = rt.block_on(session::bind(local.port))?;
     rt.spawn(node.clone().serve(listener));
     println!(

@@ -28,7 +28,7 @@
 | TLS | `src-tauri/src/net/tls.rs` | Config rustls (TLS 1.3 mutual) |
 | Trust | `src-tauri/src/net/trust.rs` | `trusted_peers.json` + kode pairing |
 | Sanitasi | `src-tauri/src/net/sanitize.rs` | Bersihkan teks dari jaringan |
-| Transfer | `src-tauri/src/net/` (menyusul) | Stream file per chunk (tanpa batas), resume, checksum |
+| Transfer | `src-tauri/src/net/transfer.rs` | Offer/Accept, stream per chunk (tanpa batas), BLAKE3, batal; resume menyusul |
 
 ## Komunikasi UI ↔ Rust
 
@@ -76,3 +76,10 @@
 - `AppState::addrs_of(device_id)` mengumpulkan alamat dari semua entri (LAN + manual) perangkat itu.
 - `dedup_peers`: perangkat yang sama (device_id) tampil sekali, utamakan yang online, lalu entri manual.
 - UI: chat terbuka bila perangkat terpilih `paired`. Riwayat per device_id, hanya di memori.
+
+## Kirim file
+
+- Command: `send_files(deviceId, paths) -> transferId`, `respond_offer(transfer, accept)`, `cancel_transfer(transfer)`.
+- Event `transfer://event`: `file_offer`, `transfer_outgoing`, `transfer_progress` (maks 5×/dtk), `transfer_done {ok, reason, saved}`.
+- Tujuan: `app.path().download_dir()` (`Node::set_download_dir`).
+- UI: `chat.transfers` + item thread `kind: "transfer"`; `components/TransferCard.svelte`.

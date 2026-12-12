@@ -1,0 +1,1040 @@
+//! Kirim file tanpa batas ukuran.
+//!
+//! Alur (koneksi TLS **terpisah** per transfer, supaya chat tidak tertahan):
+//! 1. Pengirim: `file_offer` (daftar file + ukuran) sebagai pesan pertama setelah `hello`.
+//! 2. Penerima memvalidasi nama & ukuran, lalu menampilkan kartu **Accept / Decline**.
+//! 3. Accept → cek ruang disk → `file_accept`; kurang → `file_reject{no_space}`.
+//! 4. Pengirim stream per chunk (`file_chunk` + frame data ≤ 1 MiB), lalu `file_done` + BLAKE3.
+//! 5. Penerima menulis ke `.part` tersembunyi, menghitung BLAKE3 sambil jalan, dan hanya
+//!    me-rename ke nama final bila ukuran & hash cocok. Lalu `transfer_complete`.
+//!
+//! Batal dari sisi mana pun → `transfer_cancel` + koneksi ditutup; `.part` dihapus.
+//! Data dari jaringan tak tepercaya: nama file disaring ketat, jumlah byte dibatasi
+//! ukuran yang ditawarkan, chunk harus berurutan, data tanpa Accept → koneksi diputus.
+
+use std::collections::{HashMap, HashSet};
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde::Serialize;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::sync::{oneshot, watch};
+use tokio::time::Instant;
+use uuid::Uuid;
+
+use crate::net::frame::{Frame, FrameError, read_frame, write_data, write_message};
+use crate::net::protocol::{CHUNK_SIZE, Entry, Message, OfferKind, RejectReason};
+use crate::net::sanitize::is_bidi_control;
+use crate::net::session::{HandshakeError, Node, NodeEvent, Remote};
+
+/// File per kiriman (pengaman daftar raksasa; ukuran file sendiri tidak dibatasi).
+pub const MAX_ENTRIES: usize = 10_000;
+pub const MAX_PATH_BYTES: usize = 1024;
+const MAX_COMPONENT_BYTES: usize = 255;
+const MAX_DEPTH: usize = 64;
+/// Kiriman masuk yang menunggu Accept/Decline sekaligus (anti-spam).
+pub const MAX_PENDING_OFFERS: usize = 8;
+/// Sisa ruang disk minimal setelah menerima, agar sistem tidak penuh total.
+pub const DISK_MARGIN: u64 = 64 * 1024 * 1024;
+const PROGRESS_EVERY: Duration = Duration::from_millis(200);
+/// Waktu tunggu konfirmasi akhir dari penerima (hash besar dihitung sambil jalan).
+const COMPLETE_TIMEOUT: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OfferFile {
+    pub name: String,
+    pub size: u64,
+}
+
+/// Kendali satu transfer: jawaban user (khusus masuk) + sinyal batal.
+pub struct TransferCtl {
+    decision: Option<oneshot::Sender<bool>>,
+    cancel: watch::Sender<bool>,
+    incoming: bool,
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum OfferError {
+    #[error("Nothing to send")]
+    Empty,
+    #[error("Too many files (max {MAX_ENTRIES})")]
+    TooMany,
+    #[error("Unsupported file name: {0}")]
+    BadPath(String),
+    #[error("Two files have the same name: {0}")]
+    Duplicate(String),
+    #[error("Sizes don't add up")]
+    TotalMismatch,
+}
+
+/// Path relatif aman (`a/b/c.txt`) → komponen. `None` bila berbahaya / tidak portabel:
+/// absolut, `..`, `\`, komponen kosong, karakter kontrol/bidi, karakter terlarang Windows,
+/// nama perangkat Windows (`CON`, `NUL.txt`, …), titik/spasi di akhir, terlalu panjang.
+pub fn sanitize_path(p: &str) -> Option<Vec<String>> {
+    if p.is_empty() || p.len() > MAX_PATH_BYTES || p.starts_with('/') || p.contains('\\') {
+        return None;
+    }
+    let parts: Vec<&str> = p.split('/').collect();
+    if parts.len() > MAX_DEPTH {
+        return None;
+    }
+    parts
+        .into_iter()
+        .map(|c| valid_component(c).then(|| c.to_string()))
+        .collect()
+}
+
+fn valid_component(c: &str) -> bool {
+    if c.is_empty() || c == "." || c == ".." || c.len() > MAX_COMPONENT_BYTES {
+        return false;
+    }
+    if c.ends_with('.') || c.ends_with(' ') {
+        return false;
+    }
+    if c.chars()
+        .any(|ch| ch.is_control() || is_bidi_control(ch) || "<>:\"|?*".contains(ch))
+    {
+        return false;
+    }
+    let stem = c
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
+    let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.as_bytes()[3].is_ascii_digit());
+    !reserved
+}
+
+/// Validasi seluruh tawaran. Mengembalikan komponen path tiap entri.
+pub fn validate_offer(entries: &[Entry], total: u64) -> Result<Vec<Vec<String>>, OfferError> {
+    if entries.is_empty() {
+        return Err(OfferError::Empty);
+    }
+    if entries.len() > MAX_ENTRIES {
+        return Err(OfferError::TooMany);
+    }
+    let mut sum: u64 = 0;
+    let mut seen = HashSet::new();
+    let mut out = Vec::with_capacity(entries.len());
+    for e in entries {
+        let comps = sanitize_path(&e.path).ok_or_else(|| OfferError::BadPath(short(&e.path)))?;
+        sum = sum.checked_add(e.size).ok_or(OfferError::TotalMismatch)?;
+        // Tidak peka huruf besar/kecil (Windows, macOS).
+        if !seen.insert(comps.join("/").to_lowercase()) {
+            return Err(OfferError::Duplicate(short(&e.path)));
+        }
+        out.push(comps);
+    }
+    if sum != total {
+        return Err(OfferError::TotalMismatch);
+    }
+    // File tidak boleh sekaligus menjadi folder entri lain (`a` dan `a/b`).
+    for comps in &out {
+        for depth in 1..comps.len() {
+            if seen.contains(&comps[..depth].join("/").to_lowercase()) {
+                return Err(OfferError::Duplicate(comps[..depth].join("/")));
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn short(s: &str) -> String {
+    let t: String = s
+        .chars()
+        .filter(|c| !c.is_control() && !is_bidi_control(*c))
+        .take(80)
+        .collect();
+    if t.is_empty() { "(empty)".into() } else { t }
+}
+
+/// `dir/name`, atau `dir/name (1).ext`, `(2)`, … bila sudah ada.
+fn unique(dir: &Path, name: &str) -> PathBuf {
+    let first = dir.join(name);
+    if std::fs::symlink_metadata(&first).is_err() {
+        return first;
+    }
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() => (s, format!(".{e}")),
+        _ => (name, String::new()),
+    };
+    (1u32..)
+        .map(|i| dir.join(format!("{stem} ({i}){ext}")))
+        .find(|p| std::fs::symlink_metadata(p).is_err())
+        .unwrap_or(first)
+}
+
+fn offer_files(entries: &[Entry]) -> Vec<OfferFile> {
+    entries
+        .iter()
+        .map(|e| OfferFile {
+            name: e.path.clone(),
+            size: e.size,
+        })
+        .collect()
+}
+
+/// Kirim event progres paling sering tiap `PROGRESS_EVERY`.
+struct Progress<'a> {
+    node: &'a Node,
+    transfer: String,
+    total: u64,
+    done: u64,
+    last: Instant,
+}
+
+impl Progress<'_> {
+    fn add(&mut self, n: u64) {
+        self.done += n;
+        if self.last.elapsed() >= PROGRESS_EVERY || self.done == self.total {
+            self.last = Instant::now();
+            self.node.emit(NodeEvent::TransferProgress {
+                transfer: self.transfer.clone(),
+                done: self.done,
+                total: self.total,
+            });
+        }
+    }
+}
+
+/// Hapus transfer dari daftar saat selesai (apa pun hasilnya).
+struct Registered {
+    node: Arc<Node>,
+    transfer: Uuid,
+}
+
+impl Drop for Registered {
+    fn drop(&mut self) {
+        self.node.lock_transfers().remove(&self.transfer);
+    }
+}
+
+/// File yang sedang diterima.
+struct Incoming {
+    file: tokio::fs::File,
+    hasher: blake3::Hasher,
+    written: u64,
+}
+
+impl Node {
+    pub(crate) fn lock_transfers(&self) -> std::sync::MutexGuard<'_, HashMap<Uuid, TransferCtl>> {
+        self.transfers.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn register(
+        self: &Arc<Self>,
+        transfer: Uuid,
+        incoming: bool,
+    ) -> Option<(
+        Registered,
+        Option<oneshot::Receiver<bool>>,
+        watch::Receiver<bool>,
+    )> {
+        let mut map = self.lock_transfers();
+        if map.contains_key(&transfer) {
+            return None;
+        }
+        let waiting = map.values().filter(|c| c.decision.is_some()).count();
+        if incoming && waiting >= MAX_PENDING_OFFERS {
+            return None;
+        }
+        let (dtx, drx) = if incoming {
+            let (t, r) = oneshot::channel();
+            (Some(t), Some(r))
+        } else {
+            (None, None)
+        };
+        let (ctx, crx) = watch::channel(false);
+        map.insert(
+            transfer,
+            TransferCtl {
+                decision: dtx,
+                cancel: ctx,
+                incoming,
+            },
+        );
+        Some((
+            Registered {
+                node: self.clone(),
+                transfer,
+            },
+            drx,
+            crx,
+        ))
+    }
+
+    /// Jawaban user atas `FileOffer`. `false` bila tidak ada yang menunggu.
+    pub fn respond_offer(&self, transfer: &str, accept: bool) -> bool {
+        let Ok(id) = Uuid::parse_str(transfer) else {
+            return false;
+        };
+        let tx = self
+            .lock_transfers()
+            .get_mut(&id)
+            .filter(|c| c.incoming)
+            .and_then(|c| c.decision.take());
+        tx.is_some_and(|tx| tx.send(accept).is_ok())
+    }
+
+    /// Batalkan transfer (masuk atau keluar).
+    pub fn cancel_transfer(&self, transfer: &str) -> bool {
+        let Ok(id) = Uuid::parse_str(transfer) else {
+            return false;
+        };
+        let map = self.lock_transfers();
+        match map.get(&id) {
+            Some(c) => {
+                // Masih menunggu jawaban → sama dengan Decline.
+                c.cancel.send(true).is_ok()
+            }
+            None => false,
+        }
+    }
+
+    fn finish(&self, transfer: Uuid, result: Result<Vec<String>, String>) {
+        let (ok, reason, saved) = match result {
+            Ok(saved) => (true, None, saved),
+            Err(r) => (false, Some(r), Vec::new()),
+        };
+        self.emit(NodeEvent::TransferDone {
+            transfer: transfer.to_string(),
+            ok,
+            reason,
+            saved,
+        });
+    }
+
+    // ------------------------------------------------------------------ menerima
+
+    /// Sisi penerima. Dipanggil setelah koneksi tepercaya mengirim `file_offer`.
+    pub(crate) async fn receive_offer<S: AsyncRead + AsyncWrite + Unpin>(
+        self: &Arc<Self>,
+        stream: S,
+        remote: &Remote,
+        transfer: Uuid,
+        entries: Vec<Entry>,
+        total: u64,
+    ) -> Result<(), HandshakeError> {
+        let (mut rd, mut wr) = tokio::io::split(stream);
+        let reject = |reason| Message::FileReject { transfer, reason };
+
+        let paths = match validate_offer(&entries, total) {
+            Ok(p) => p,
+            Err(e) => {
+                let _ = write_message(&mut wr, &reject(RejectReason::Declined)).await;
+                return Err(HandshakeError::BadOffer(e.to_string()));
+            }
+        };
+        let Some((_reg, Some(decision), mut cancel)) = self.register(transfer, true) else {
+            let _ = write_message(&mut wr, &reject(RejectReason::Declined)).await;
+            return Err(HandshakeError::Busy);
+        };
+        self.emit(NodeEvent::FileOffer {
+            transfer: transfer.to_string(),
+            peer_id: remote.id.clone(),
+            name: remote.name.clone(),
+            files: offer_files(&entries),
+            total,
+        });
+
+        // Tunggu user. Pengirim tidak boleh mengirim apa pun selain batal sebelum Accept.
+        let accepted = tokio::select! {
+            d = decision => d.unwrap_or(false),
+            _ = cancel.changed() => false,
+            _ = tokio::time::sleep(self.cfg.offer_timeout) => false,
+            f = read_frame(&mut rd) => {
+                let reason = match f {
+                    Ok(Frame::Control(Message::TransferCancel { .. })) => "Cancelled by sender",
+                    Ok(_) => "Device sent data before you accepted",
+                    Err(_) => "Connection lost",
+                };
+                self.finish(transfer, Err(reason.into()));
+                return Ok(());
+            }
+        };
+        if !accepted {
+            let _ = write_message(&mut wr, &reject(RejectReason::Declined)).await;
+            self.finish(transfer, Err("Declined".into()));
+            return Ok(());
+        }
+
+        let dir = self.download_dir();
+        let free = match tokio::fs::create_dir_all(&dir).await {
+            Ok(()) => fs4::available_space(&dir).unwrap_or(u64::MAX),
+            Err(_) => 0,
+        };
+        if total.saturating_add(DISK_MARGIN) > free {
+            let _ = write_message(&mut wr, &reject(RejectReason::NoSpace)).await;
+            self.finish(transfer, Err("Not enough disk space".into()));
+            return Ok(());
+        }
+        write_message(
+            &mut wr,
+            &Message::FileAccept {
+                transfer,
+                resume_from: vec![0; entries.len()],
+            },
+        )
+        .await?;
+
+        let result = self
+            .receive_files(
+                &mut rd,
+                transfer,
+                &entries,
+                &paths,
+                &dir,
+                total,
+                &mut cancel,
+            )
+            .await;
+        match &result {
+            Ok(_) => {
+                let _ = write_message(&mut wr, &Message::TransferComplete { transfer }).await;
+            }
+            Err(_) => {
+                let _ = write_message(&mut wr, &Message::TransferCancel { transfer }).await;
+            }
+        }
+        let _ = wr.shutdown().await;
+        self.finish(transfer, result);
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn receive_files<R: AsyncRead + Unpin>(
+        &self,
+        rd: &mut R,
+        transfer: Uuid,
+        entries: &[Entry],
+        paths: &[Vec<String>],
+        dir: &Path,
+        total: u64,
+        cancel: &mut watch::Receiver<bool>,
+    ) -> Result<Vec<String>, String> {
+        let n = entries.len();
+        let part_of = |i: usize| dir.join(format!(".oper-{transfer}-{i}.part"));
+        let mut open: Vec<Option<Incoming>> = (0..n).map(|_| None).collect();
+        let mut finished = vec![false; n];
+        let mut saved = Vec::new();
+        let mut tops: HashMap<String, PathBuf> = HashMap::new();
+        let mut progress = Progress {
+            node: self,
+            transfer: transfer.to_string(),
+            total,
+            done: 0,
+            last: Instant::now(),
+        };
+
+        let outcome: Result<(), String> = async {
+            loop {
+                let frame = tokio::select! {
+                    f = read_frame(rd) => f.map_err(|e| match e {
+                        FrameError::Closed => "Connection lost".to_string(),
+                        e => e.to_string(),
+                    })?,
+                    _ = cancel.changed() => return Err("Cancelled".into()),
+                };
+                match frame {
+                    Frame::Control(Message::FileChunk {
+                        transfer: t,
+                        index,
+                        offset,
+                    }) if t == transfer => {
+                        let i = index as usize;
+                        if i >= n || finished[i] {
+                            return Err("Unexpected file data".into());
+                        }
+                        let Frame::Data(bytes) = read_frame(rd).await.map_err(|e| e.to_string())?
+                        else {
+                            return Err("Unexpected message".into());
+                        };
+                        if open[i].is_none() {
+                            open[i] = Some(create_part(&part_of(i)).await?);
+                        }
+                        let f = open[i].as_mut().ok_or("internal")?;
+                        if offset != f.written {
+                            return Err("File data out of order".into());
+                        }
+                        let len = bytes.len() as u64;
+                        if f.written + len > entries[i].size {
+                            return Err("Device sent more data than it offered".into());
+                        }
+                        f.file
+                            .write_all(&bytes)
+                            .await
+                            .map_err(|e| format!("Can't write file: {e}"))?;
+                        f.hasher.update(&bytes);
+                        f.written += len;
+                        progress.add(len);
+                    }
+                    Frame::Control(Message::FileDone {
+                        transfer: t,
+                        index,
+                        blake3,
+                    }) if t == transfer => {
+                        let i = index as usize;
+                        if i >= n || finished[i] {
+                            return Err("Unexpected message".into());
+                        }
+                        let mut f = match open[i].take() {
+                            Some(f) => f,
+                            None => create_part(&part_of(i)).await?, // file kosong
+                        };
+                        if f.written != entries[i].size {
+                            return Err(format!("{} is incomplete", entries[i].path));
+                        }
+                        if !f
+                            .hasher
+                            .finalize()
+                            .to_hex()
+                            .as_str()
+                            .eq_ignore_ascii_case(&blake3)
+                        {
+                            return Err(format!(
+                                "{} is corrupted (checksum mismatch)",
+                                entries[i].path
+                            ));
+                        }
+                        f.file.flush().await.map_err(|e| e.to_string())?;
+                        f.file.sync_all().await.map_err(|e| e.to_string())?;
+                        drop(f);
+                        let dest =
+                            final_path(dir, &paths[i], &mut tops).map_err(|e| e.to_string())?;
+                        tokio::fs::rename(part_of(i), &dest)
+                            .await
+                            .map_err(|e| format!("Can't save file: {e}"))?;
+                        finished[i] = true;
+                        saved.push(dest.to_string_lossy().into_owned());
+                        if finished.iter().all(|d| *d) {
+                            return Ok(());
+                        }
+                    }
+                    Frame::Control(Message::TransferCancel { transfer: t }) if t == transfer => {
+                        return Err("Cancelled by sender".into());
+                    }
+                    _ => return Err("Unexpected message".into()),
+                }
+            }
+        }
+        .await;
+
+        if let Err(reason) = outcome {
+            drop(open);
+            for (i, done) in finished.iter().enumerate() {
+                if !done {
+                    let _ = tokio::fs::remove_file(part_of(i)).await;
+                }
+            }
+            return Err(reason);
+        }
+        Ok(saved)
+    }
+
+    // ------------------------------------------------------------------ mengirim
+
+    /// Mulai kirim `paths` (file biasa) ke perangkat tepercaya. Kembali segera dengan id
+    /// transfer; hasilnya lewat event `TransferProgress` / `TransferDone`.
+    pub async fn send_files(
+        self: &Arc<Self>,
+        device_id: &str,
+        addrs: Vec<SocketAddr>,
+        paths: Vec<PathBuf>,
+    ) -> Result<String, HandshakeError> {
+        let bad = |e: OfferError| HandshakeError::BadOffer(e.to_string());
+        if paths.len() > MAX_ENTRIES {
+            return Err(bad(OfferError::TooMany));
+        }
+        let mut entries = Vec::with_capacity(paths.len());
+        for p in &paths {
+            let meta = tokio::fs::metadata(p)
+                .await
+                .map_err(|_| HandshakeError::BadOffer(format!("Can't read {}", p.display())))?;
+            if !meta.is_file() {
+                return Err(HandshakeError::BadOffer(
+                    "Sending folders is coming soon".into(),
+                ));
+            }
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            entries.push(Entry {
+                path: name,
+                size: meta.len(),
+            });
+        }
+        let total = entries
+            .iter()
+            .try_fold(0u64, |acc, e| acc.checked_add(e.size))
+            .ok_or_else(|| bad(OfferError::TotalMismatch))?;
+        validate_offer(&entries, total).map_err(bad)?;
+
+        let transfer = Uuid::new_v4();
+        let (reg, _, cancel) = self.register(transfer, false).ok_or(HandshakeError::Busy)?;
+        self.emit(NodeEvent::TransferOutgoing {
+            transfer: transfer.to_string(),
+            peer_id: device_id.to_string(),
+            files: offer_files(&entries),
+            total,
+        });
+        let node = self.clone();
+        let device_id = device_id.to_string();
+        tokio::spawn(async move {
+            let _reg = reg;
+            let r = node
+                .send_task(&device_id, &addrs, transfer, entries, paths, total, cancel)
+                .await;
+            node.finish(transfer, r.map(|_| Vec::new()));
+        });
+        Ok(transfer.to_string())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn send_task(
+        &self,
+        device_id: &str,
+        addrs: &[SocketAddr],
+        transfer: Uuid,
+        entries: Vec<Entry>,
+        paths: Vec<PathBuf>,
+        total: u64,
+        mut cancel: watch::Receiver<bool>,
+    ) -> Result<(), String> {
+        let (tls, _) = self
+            .connect_trusted_any(addrs, device_id)
+            .await
+            .map_err(|e| e.to_string())?;
+        let (mut rd, mut wr) = tokio::io::split(tls);
+        write_message(
+            &mut wr,
+            &Message::FileOffer {
+                transfer,
+                kind: OfferKind::Files,
+                entries: entries.clone(),
+                total,
+            },
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+
+        // Tunggu Accept / Decline.
+        let answer = tokio::select! {
+            f = read_frame(&mut rd) => f,
+            _ = cancel.changed() => {
+                let _ = write_message(&mut wr, &Message::TransferCancel { transfer }).await;
+                return Err("Cancelled".into());
+            }
+            _ = tokio::time::sleep(self.cfg.offer_timeout + Duration::from_secs(30)) => {
+                return Err("No answer".into());
+            }
+        };
+        match answer {
+            Ok(Frame::Control(Message::FileAccept { transfer: t, .. })) if t == transfer => {}
+            Ok(Frame::Control(Message::FileReject {
+                reason: RejectReason::NoSpace,
+                ..
+            })) => return Err("Not enough space on the other device".into()),
+            Ok(Frame::Control(Message::FileReject { .. })) => return Err("Declined".into()),
+            Ok(_) => return Err("Unexpected reply".into()),
+            Err(_) => return Err("Connection lost".into()),
+        }
+
+        // Stream. Sambil itu dengarkan penerima (batal / putus).
+        let mut progress = Progress {
+            node: self,
+            transfer: transfer.to_string(),
+            total,
+            done: 0,
+            last: Instant::now(),
+        };
+        let reader = read_frame(&mut rd);
+        tokio::pin!(reader);
+        let streamed = {
+            let writer = stream_files(&mut wr, transfer, &entries, &paths, &mut progress);
+            tokio::select! {
+                r = writer => r,
+                f = &mut reader => Err(match f {
+                    Ok(Frame::Control(Message::TransferCancel { .. })) => "Cancelled by the other device",
+                    _ => "Connection lost",
+                }.to_string()),
+                _ = cancel.changed() => Err("Cancelled".into()),
+            }
+        };
+        if let Err(reason) = streamed {
+            let _ = write_message(&mut wr, &Message::TransferCancel { transfer }).await;
+            return Err(reason);
+        }
+
+        // Konfirmasi akhir: semua file tersimpan & hash cocok di penerima.
+        match tokio::time::timeout(COMPLETE_TIMEOUT, &mut reader).await {
+            Ok(Ok(Frame::Control(Message::TransferComplete { transfer: t }))) if t == transfer => {
+                let _ = wr.shutdown().await;
+                Ok(())
+            }
+            Ok(Ok(Frame::Control(Message::TransferCancel { .. }))) => {
+                Err("The other device couldn't save the files".into())
+            }
+            Ok(_) => Err("Connection lost".into()),
+            Err(_) => Err("No confirmation from the other device".into()),
+        }
+    }
+}
+
+async fn create_part(path: &Path) -> Result<Incoming, String> {
+    // `create_new`: jangan pernah menimpa / mengikuti file yang sudah ada.
+    let file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .await
+        .map_err(|e| format!("Can't create file: {e}"))?;
+    Ok(Incoming {
+        file,
+        hasher: blake3::Hasher::new(),
+        written: 0,
+    })
+}
+
+/// Lokasi final di `dir`. Nama level atas dibuat unik (` (1)`, …); folder dibuat bila perlu.
+fn final_path(
+    dir: &Path,
+    comps: &[String],
+    tops: &mut HashMap<String, PathBuf>,
+) -> std::io::Result<PathBuf> {
+    if comps.len() == 1 {
+        return Ok(unique(dir, &comps[0]));
+    }
+    let top = tops
+        .entry(comps[0].to_lowercase())
+        .or_insert_with(|| unique(dir, &comps[0]))
+        .clone();
+    let mut p = top;
+    for c in &comps[1..] {
+        p.push(c);
+    }
+    if let Some(parent) = p.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    Ok(p)
+}
+
+async fn stream_files<W: AsyncWrite + Unpin>(
+    wr: &mut W,
+    transfer: Uuid,
+    entries: &[Entry],
+    paths: &[PathBuf],
+    progress: &mut Progress<'_>,
+) -> Result<(), String> {
+    let mut buf = vec![0u8; CHUNK_SIZE];
+    for (i, (entry, path)) in entries.iter().zip(paths).enumerate() {
+        let mut file = tokio::fs::File::open(path)
+            .await
+            .map_err(|e| format!("Can't open {}: {e}", entry.path))?;
+        let mut hasher = blake3::Hasher::new();
+        let mut offset = 0u64;
+        while offset < entry.size {
+            let want = (entry.size - offset).min(CHUNK_SIZE as u64) as usize;
+            let n = file
+                .read(&mut buf[..want])
+                .await
+                .map_err(|e| format!("Can't read {}: {e}", entry.path))?;
+            if n == 0 {
+                return Err(format!("{} changed while sending", entry.path));
+            }
+            hasher.update(&buf[..n]);
+            write_message(
+                wr,
+                &Message::FileChunk {
+                    transfer,
+                    index: i as u32,
+                    offset,
+                },
+            )
+            .await
+            .map_err(|_| "Connection lost".to_string())?;
+            write_data(wr, &buf[..n])
+                .await
+                .map_err(|_| "Connection lost".to_string())?;
+            offset += n as u64;
+            progress.add(n as u64);
+        }
+        write_message(
+            wr,
+            &Message::FileDone {
+                transfer,
+                index: i as u32,
+                blake3: hasher.finalize().to_hex().to_string(),
+            },
+        )
+        .await
+        .map_err(|_| "Connection lost".to_string())?;
+    }
+    wr.flush().await.map_err(|_| "Connection lost".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn e(path: &str, size: u64) -> Entry {
+        Entry {
+            path: path.into(),
+            size,
+        }
+    }
+
+    #[test]
+    fn path_rules() {
+        for ok in [
+            "a.txt",
+            "Folder/sub/b.rs",
+            "foto 1.jpg",
+            "日本語.txt",
+            ".bashrc",
+            "CONSOLE.md",
+        ] {
+            assert!(sanitize_path(ok).is_some(), "{ok}");
+        }
+        for bad in [
+            "",
+            "/etc/passwd",
+            "../x",
+            "a/../../x",
+            "a//b",
+            "./a",
+            "a\\b",
+            "C:\\Windows\\x",
+            "C:x",
+            "CON",
+            "con.txt",
+            "NUL",
+            "com1.log",
+            "LPT9",
+            "a.",
+            "a ",
+            "a\u{0}b",
+            "evil\u{202e}txt.exe",
+            "a<b",
+            "a|b",
+            "a?b",
+            "a*b",
+            "a\"b",
+            "a\nb",
+        ] {
+            assert!(sanitize_path(bad).is_none(), "{bad:?}");
+        }
+        assert!(sanitize_path(&"a".repeat(256)).is_none());
+        assert!(sanitize_path(&vec!["a"; 65].join("/")).is_none());
+    }
+
+    #[test]
+    fn offer_rules() {
+        assert_eq!(validate_offer(&[], 0), Err(OfferError::Empty));
+        assert!(validate_offer(&[e("a", 1), e("b", 2)], 3).is_ok());
+        assert_eq!(
+            validate_offer(&[e("a", 1)], 2),
+            Err(OfferError::TotalMismatch)
+        );
+        assert_eq!(
+            validate_offer(&[e("a", u64::MAX), e("b", 2)], 1),
+            Err(OfferError::TotalMismatch)
+        );
+        assert!(matches!(
+            validate_offer(&[e("A.txt", 1), e("a.TXT", 1)], 2),
+            Err(OfferError::Duplicate(_))
+        ));
+        assert!(matches!(
+            validate_offer(&[e("a", 1), e("a/b", 1)], 2),
+            Err(OfferError::Duplicate(_))
+        ));
+        assert!(matches!(
+            validate_offer(&[e("../x", 1)], 1),
+            Err(OfferError::BadPath(_))
+        ));
+    }
+
+    use crate::net::session::{ListenerConfig, spawn_test_server, test_node};
+    use std::sync::{Mutex, Weak};
+
+    type Log = Arc<Mutex<Vec<NodeEvent>>>;
+
+    /// Node yang setuju pairing dan menjawab kiriman file dengan `accept` (None = diam).
+    fn node(name: &str, accept: Option<bool>) -> (Arc<Node>, Log) {
+        let me: Arc<Mutex<Weak<Node>>> = Arc::default();
+        let log: Log = Arc::default();
+        let (me2, log2) = (me.clone(), log.clone());
+        let n = test_node(name, ListenerConfig::default(), move |ev| {
+            let node = me2.lock().unwrap().upgrade();
+            match (&ev, node) {
+                (NodeEvent::PairPrompt { peer_id, .. }, Some(n)) => {
+                    let peer_id = peer_id.clone();
+                    tokio::spawn(async move { n.respond(&peer_id, true) });
+                }
+                (NodeEvent::FileOffer { transfer, .. }, Some(n)) => {
+                    if let Some(a) = accept {
+                        let t = transfer.clone();
+                        tokio::spawn(async move { n.respond_offer(&t, a) });
+                    }
+                }
+                _ => {}
+            }
+            log2.lock().unwrap().push(ev);
+        });
+        *me.lock().unwrap() = Arc::downgrade(&n);
+        (n, log)
+    }
+
+    async fn done(log: &Log, transfer: &str) -> (bool, Option<String>, Vec<String>) {
+        for _ in 0..200 {
+            let found = log.lock().unwrap().iter().find_map(|e| match e {
+                NodeEvent::TransferDone {
+                    transfer: t,
+                    ok,
+                    reason,
+                    saved,
+                } if t == transfer => Some((*ok, reason.clone(), saved.clone())),
+                _ => None,
+            });
+            if let Some(f) = found {
+                return f;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        panic!("transfer {transfer} tidak selesai");
+    }
+
+    fn random_bytes(len: usize, seed: u64) -> Vec<u8> {
+        let mut x = seed | 1;
+        (0..len)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                x as u8
+            })
+            .collect()
+    }
+
+    async fn paired_pair(accept: Option<bool>) -> (Arc<Node>, Log, Arc<Node>, Log, SocketAddr) {
+        let (rx, rx_log) = node("Receiver", accept);
+        let addr = spawn_test_server(rx.clone()).await;
+        let (tx, tx_log) = node("Sender", Some(true));
+        tx.pair(addr).await.unwrap();
+        (rx, rx_log, tx, tx_log, addr)
+    }
+
+    #[tokio::test]
+    async fn sends_files_with_verification() {
+        let (rx, rx_log, tx, tx_log, addr) = paired_pair(Some(true)).await;
+        let src = std::env::temp_dir().join(format!("oper-src-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&src).unwrap();
+        let big = random_bytes(3 * CHUNK_SIZE + 12345, 7);
+        std::fs::write(src.join("video.bin"), &big).unwrap();
+        std::fs::write(src.join("empty.txt"), b"").unwrap();
+        // Nama bentrok dengan file yang sudah ada di Downloads penerima.
+        let dl = rx.download_dir();
+        std::fs::create_dir_all(&dl).unwrap();
+        std::fs::write(dl.join("empty.txt"), b"old").unwrap();
+
+        let id = tx
+            .send_files(
+                &rx.local.id,
+                vec![addr],
+                vec![src.join("video.bin"), src.join("empty.txt")],
+            )
+            .await
+            .unwrap();
+        let (ok, reason, _) = done(&tx_log, &id).await;
+        assert!(ok, "{reason:?}");
+        let (ok, _, saved) = done(&rx_log, &id).await;
+        assert!(ok);
+        assert_eq!(saved.len(), 2);
+        assert_eq!(std::fs::read(dl.join("video.bin")).unwrap(), big);
+        assert_eq!(std::fs::read(dl.join("empty.txt")).unwrap(), b"old");
+        assert_eq!(std::fs::read(dl.join("empty (1).txt")).unwrap(), b"");
+        // Tidak ada sisa .part
+        assert!(
+            std::fs::read_dir(&dl).unwrap().all(|e| !e
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".part"))
+        );
+        let progress = tx_log
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|e| matches!(e, NodeEvent::TransferProgress { .. }))
+            .count();
+        assert!(progress >= 1);
+        let _ = std::fs::remove_dir_all(src);
+    }
+
+    #[tokio::test]
+    async fn declined_offer_writes_nothing() {
+        let (rx, rx_log, tx, tx_log, addr) = paired_pair(Some(false)).await;
+        let src = std::env::temp_dir().join(format!("oper-src-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("secret.txt"), b"hi").unwrap();
+        let id = tx
+            .send_files(&rx.local.id, vec![addr], vec![src.join("secret.txt")])
+            .await
+            .unwrap();
+        assert_eq!(done(&tx_log, &id).await.1.as_deref(), Some("Declined"));
+        assert_eq!(done(&rx_log, &id).await.1.as_deref(), Some("Declined"));
+        assert!(!rx.download_dir().join("secret.txt").exists());
+        let _ = std::fs::remove_dir_all(src);
+    }
+
+    #[tokio::test]
+    async fn sender_cancel_while_waiting_and_unpaired_refused() {
+        let (rx, rx_log, tx, tx_log, addr) = paired_pair(None).await;
+        let src = std::env::temp_dir().join(format!("oper-src-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("a.txt"), b"hi").unwrap();
+        let id = tx
+            .send_files(&rx.local.id, vec![addr], vec![src.join("a.txt")])
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(tx.cancel_transfer(&id));
+        assert_eq!(done(&tx_log, &id).await.1.as_deref(), Some("Cancelled"));
+        assert_eq!(
+            done(&rx_log, &id).await.1.as_deref(),
+            Some("Cancelled by sender")
+        );
+
+        // Perangkat belum dipairing tidak bisa mengirim.
+        let (stranger, s_log) = node("Stranger", Some(true));
+        let id = stranger
+            .send_files(&rx.local.id, vec![addr], vec![src.join("a.txt")])
+            .await
+            .unwrap();
+        assert_eq!(
+            done(&s_log, &id).await.1.as_deref(),
+            Some("Device is not paired")
+        );
+        let _ = std::fs::remove_dir_all(src);
+    }
+
+    #[test]
+    fn unique_names() {
+        let dir = std::env::temp_dir().join(format!("oper-uniq-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(unique(&dir, "a.txt"), dir.join("a.txt"));
+        std::fs::write(dir.join("a.txt"), b"x").unwrap();
+        assert_eq!(unique(&dir, "a.txt"), dir.join("a (1).txt"));
+        std::fs::write(dir.join("a (1).txt"), b"x").unwrap();
+        assert_eq!(unique(&dir, "a.txt"), dir.join("a (2).txt"));
+        std::fs::write(dir.join(".env"), b"x").unwrap();
+        assert_eq!(unique(&dir, ".env"), dir.join(".env (1)"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

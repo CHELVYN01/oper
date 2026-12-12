@@ -68,6 +68,10 @@ pub enum Message {
     TransferCancel {
         transfer: Uuid,
     },
+    /// Penerima → pengirim: semua file tersimpan & hash cocok.
+    TransferComplete {
+        transfer: Uuid,
+    },
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
