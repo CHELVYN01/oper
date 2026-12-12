@@ -21,6 +21,8 @@ pub const EVT_DEVICES_UPDATED: &str = "devices://updated";
 pub const EVT_PAIR: &str = "pair://event";
 /// Chat masuk. Payload: `NodeEvent::Chat`.
 pub const EVT_CHAT: &str = "chat://message";
+/// Kiriman file. Payload: `NodeEvent::{FileOffer, TransferOutgoing, TransferProgress, TransferDone}`.
+pub const EVT_TRANSFER: &str = "transfer://event";
 
 struct AppState {
     node: Arc<Node>,
@@ -230,6 +232,35 @@ async fn send_chat(
         .map_err(|e| e.to_string())
 }
 
+/// Kirim file (path lokal dari dialog / drag & drop) ke perangkat tepercaya.
+/// Kembali segera dengan id transfer; progres lewat `transfer://event`.
+#[tauri::command]
+async fn send_files(
+    app: AppHandle,
+    device_id: String,
+    paths: Vec<String>,
+) -> Result<String, String> {
+    let state = app.state::<AppState>();
+    let node = state.node.clone();
+    let addrs = state.addrs_of(&device_id).await;
+    let paths = paths.into_iter().map(std::path::PathBuf::from).collect();
+    node.send_files(&device_id, addrs, paths)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Accept / Decline kiriman masuk.
+#[tauri::command]
+fn respond_offer(state: tauri::State<'_, AppState>, transfer: String, accept: bool) -> bool {
+    state.node.respond_offer(&transfer, accept)
+}
+
+/// Batalkan transfer (masuk atau keluar).
+#[tauri::command]
+fn cancel_transfer(state: tauri::State<'_, AppState>, transfer: String) -> bool {
+    state.node.cancel_transfer(&transfer)
+}
+
 /// Jawaban user atas prompt pairing (kode cocok → `true`).
 #[tauri::command]
 fn pair_respond(state: tauri::State<'_, AppState>, peer_id: String, accept: bool) -> bool {
@@ -275,11 +306,23 @@ pub fn run() {
                     chat @ NodeEvent::Chat { .. } => {
                         let _ = handle.emit(EVT_CHAT, chat);
                     }
+                    t @ (NodeEvent::FileOffer { .. }
+                    | NodeEvent::TransferOutgoing { .. }
+                    | NodeEvent::TransferProgress { .. }
+                    | NodeEvent::TransferDone { .. }) => {
+                        let _ = handle.emit(EVT_TRANSFER, t);
+                    }
                     other => {
                         let _ = handle.emit(EVT_PAIR, other);
                     }
                 },
             )?;
+            // File masuk langsung ke folder Downloads (cadangan: folder data app).
+            let downloads = app
+                .path()
+                .download_dir()
+                .unwrap_or_else(|_| data_dir.join("downloads"));
+            node.set_download_dir(downloads);
             spawn_listener(node.clone());
             app.manage(AppState {
                 node,
@@ -297,7 +340,10 @@ pub fn run() {
             pair_device,
             pair_respond,
             forget_device,
-            send_chat
+            send_chat,
+            send_files,
+            respond_offer,
+            cancel_transfer
         ])
         .build(tauri::generate_context!())
         .expect("gagal membangun Oper")

@@ -13,7 +13,7 @@ pub fn clean(value: Option<&str>, max: usize) -> Option<String> {
     (!s.is_empty()).then_some(s)
 }
 
-fn is_bidi_control(c: char) -> bool {
+pub fn is_bidi_control(c: char) -> bool {
     matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 

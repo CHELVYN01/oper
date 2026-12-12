@@ -36,6 +36,7 @@ use crate::net::identity::Identity;
 use crate::net::protocol::{ChatFormat, Message, PROTOCOL_VERSION};
 use crate::net::sanitize::clean;
 use crate::net::tls::{self, SERVER_NAME, peer_fingerprint};
+use crate::net::transfer::{OfferFile, TransferCtl};
 use crate::net::trust::{TrustStatus, TrustStore, Trusted, pairing_code};
 
 /// Panjang maksimum satu pesan chat (karakter). Lebih panjang → kirim sebagai file.
@@ -52,6 +53,8 @@ pub struct ListenerConfig {
     pub max_connections: usize,
     /// Waktu maksimum user untuk membandingkan & mengonfirmasi kode pairing.
     pub pair_timeout: Duration,
+    /// Waktu maksimum user untuk Accept/Decline kiriman file.
+    pub offer_timeout: Duration,
 }
 
 impl Default for ListenerConfig {
@@ -60,6 +63,7 @@ impl Default for ListenerConfig {
             handshake_timeout: Duration::from_secs(5),
             max_connections: 64,
             pair_timeout: Duration::from_secs(60),
+            offer_timeout: Duration::from_secs(300),
         }
     }
 }
@@ -114,6 +118,8 @@ pub enum HandshakeError {
     TooLong,
     #[error("Connection closed")]
     SessionClosed,
+    #[error("{0}")]
+    BadOffer(String),
     #[error(transparent)]
     Frame(#[from] FrameError),
 }
@@ -136,6 +142,33 @@ pub enum NodeEvent {
     },
     /// Daftar tepercaya berubah.
     TrustChanged,
+    /// Kiriman file masuk; user menjawab lewat `Node::respond_offer`.
+    FileOffer {
+        transfer: String,
+        peer_id: String,
+        name: String,
+        files: Vec<OfferFile>,
+        total: u64,
+    },
+    /// Kiriman keluar dimulai (sebelum perangkat lain menjawab).
+    TransferOutgoing {
+        transfer: String,
+        peer_id: String,
+        files: Vec<OfferFile>,
+        total: u64,
+    },
+    TransferProgress {
+        transfer: String,
+        done: u64,
+        total: u64,
+    },
+    /// Selesai: berhasil, ditolak, dibatalkan, atau gagal. `saved` = path file di penerima.
+    TransferDone {
+        transfer: String,
+        ok: bool,
+        reason: Option<String>,
+        saved: Vec<String>,
+    },
     /// Pesan chat masuk dari perangkat tepercaya `peer_id`. `ts` = waktu terima (ms).
     Chat {
         peer_id: String,
@@ -237,6 +270,10 @@ pub struct Node {
     pending: Mutex<HashMap<String, oneshot::Sender<bool>>>,
     /// Sesi terbuka per id perangkat tepercaya: (token sesi, antrean kirim).
     sessions: Mutex<HashMap<String, (Uuid, mpsc::Sender<Message>)>>,
+    /// Transfer berjalan / menunggu jawaban.
+    pub(crate) transfers: Mutex<HashMap<Uuid, TransferCtl>>,
+    /// Folder tujuan file masuk.
+    download_dir: Mutex<std::path::PathBuf>,
     events: Events,
 }
 
@@ -257,8 +294,25 @@ impl Node {
             cfg,
             pending: Mutex::new(HashMap::new()),
             sessions: Mutex::new(HashMap::new()),
+            transfers: Mutex::new(HashMap::new()),
+            download_dir: Mutex::new(std::env::temp_dir().join("oper-downloads")),
             events: Box::new(events),
         }))
+    }
+
+    pub(crate) fn emit(&self, ev: NodeEvent) {
+        (self.events)(ev);
+    }
+
+    pub fn set_download_dir(&self, dir: std::path::PathBuf) {
+        *self.download_dir.lock().unwrap_or_else(|e| e.into_inner()) = dir;
+    }
+
+    pub fn download_dir(&self) -> std::path::PathBuf {
+        self.download_dir
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// Jawaban user atas `PairPrompt`. `false` bila tidak ada pairing yang menunggu.
@@ -343,18 +397,48 @@ impl Node {
         addr: SocketAddr,
         device_id: &str,
     ) -> Result<mpsc::Sender<Message>, HandshakeError> {
+        let (tls, remote) = self.connect_trusted(addr, device_id).await?;
+        let (tx, task) = self.start_session(tls, remote, None);
+        tokio::spawn(task);
+        Ok(tx)
+    }
+
+    /// Sambung ke `addr` dan pastikan lawannya perangkat tepercaya `device_id`.
+    pub(crate) async fn connect_trusted(
+        &self,
+        addr: SocketAddr,
+        device_id: &str,
+    ) -> Result<(tokio_rustls::client::TlsStream<TcpStream>, Remote), HandshakeError> {
         let (tls, v) = self.connect(addr).await?;
         if v.remote.id != device_id {
             return Err(HandshakeError::Unexpected);
         }
         match v.trust {
-            TrustStatus::Trusted => {}
-            TrustStatus::Mismatch => return Err(HandshakeError::CertificateChanged),
-            TrustStatus::Unknown => return Err(HandshakeError::NotPaired),
+            TrustStatus::Trusted => Ok((tls, v.remote)),
+            TrustStatus::Mismatch => Err(HandshakeError::CertificateChanged),
+            TrustStatus::Unknown => Err(HandshakeError::NotPaired),
         }
-        let (tx, task) = self.start_session(tls, v.remote);
-        tokio::spawn(task);
-        Ok(tx)
+    }
+
+    /// Coba alamat satu per satu; berhenti pada jawaban final (mis. belum dipairing).
+    pub(crate) async fn connect_trusted_any(
+        &self,
+        addrs: &[SocketAddr],
+        device_id: &str,
+    ) -> Result<(tokio_rustls::client::TlsStream<TcpStream>, Remote), HandshakeError> {
+        let mut last = HandshakeError::Unreachable;
+        for addr in addrs {
+            match self.connect_trusted(*addr, device_id).await {
+                Ok(c) => return Ok(c),
+                Err(
+                    e @ (HandshakeError::Unreachable
+                    | HandshakeError::Timeout
+                    | HandshakeError::Tls(_)),
+                ) => last = e,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(last)
     }
 
     /// Daftarkan sesi lalu kembalikan antrean kirim + task yang menjalankannya.
@@ -362,6 +446,7 @@ impl Node {
         self: &Arc<Self>,
         stream: S,
         remote: Remote,
+        first: Option<Frame>,
     ) -> (
         mpsc::Sender<Message>,
         impl Future<Output = ()> + Send + 'static,
@@ -372,7 +457,7 @@ impl Node {
             .insert(remote.id.clone(), (token, tx.clone()));
         let node = self.clone();
         let task = async move {
-            if let Err(e) = node.run_session(stream, rx, &remote.id).await
+            if let Err(e) = node.run_session(stream, rx, &remote.id, first).await
                 && !matches!(e, HandshakeError::Frame(FrameError::Closed))
             {
                 eprintln!("[oper] sesi dengan {} berakhir: {e}", remote.name);
@@ -390,6 +475,7 @@ impl Node {
         stream: S,
         mut outbox: mpsc::Receiver<Message>,
         peer_id: &str,
+        first: Option<Frame>,
     ) -> Result<(), HandshakeError> {
         let (mut rd, mut wr) = tokio::io::split(stream);
         let writer = async {
@@ -400,8 +486,12 @@ impl Node {
         };
         let reader = async {
             let (mut window, mut count) = (tokio::time::Instant::now(), 0u32);
+            let mut first = first;
             loop {
-                let frame = read_frame(&mut rd).await?;
+                let frame = match first.take() {
+                    Some(f) => f,
+                    None => read_frame(&mut rd).await?,
+                };
                 if window.elapsed() >= Duration::from_secs(1) {
                     (window, count) = (tokio::time::Instant::now(), 0);
                 }
@@ -532,9 +622,23 @@ impl Node {
         match v.trust {
             TrustStatus::Mismatch => Err(HandshakeError::CertificateChanged),
             TrustStatus::Trusted => {
-                let (_tx, task) = self.start_session(tls, v.remote);
-                task.await;
-                Ok(())
+                // Pesan pertama menentukan jenis koneksi: kiriman file atau sesi chat.
+                match within(limit, async { Ok(read_frame(&mut tls).await?) }).await? {
+                    Frame::Control(Message::FileOffer {
+                        transfer,
+                        entries,
+                        total,
+                        ..
+                    }) => {
+                        self.receive_offer(tls, &v.remote, transfer, entries, total)
+                            .await
+                    }
+                    first => {
+                        let (_tx, task) = self.start_session(tls, v.remote, Some(first));
+                        task.await;
+                        Ok(())
+                    }
+                }
             }
             TrustStatus::Unknown => {
                 match within(limit, async { Ok(read_frame(&mut tls).await?) }).await? {
@@ -669,7 +773,9 @@ pub fn test_node(
         port: 0,
     };
     let identity = Identity::generate().expect("identitas");
-    Node::new(local, identity, TrustStore::load(&dir), cfg, events).expect("node")
+    let node = Node::new(local, identity, TrustStore::load(&dir), cfg, events).expect("node");
+    node.set_download_dir(dir.join("downloads"));
+    node
 }
 
 /// Jalankan `node` di port acak localhost. Mengembalikan alamatnya.

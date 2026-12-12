@@ -8,6 +8,8 @@
   Peer palsu muncul di sidebar; tekan Enter untuk pamit. Saat pipe stdin, jangan dari `/dev/null` (langsung keluar).
 - Uji pairing: jalankan fake_peer, tambah `127.0.0.1:53399`, tekan **Pair** di app → kode muncul di app
   dan di terminal fake_peer (fake_peer setuju otomatis), lalu tekan "Codes match" di app.
-  Setelah paired, kirim chat → fake_peer membalas `echo: …`.
+  Setelah paired, kirim chat → fake_peer membalas `echo: …`. Kirim file (📎 / drag & drop) →
+  fake_peer menerima otomatis ke `/tmp/oper-fake-<nama>/downloads`.
+- App kedua di mesin yang sama: `OPER_PORT=53320 npm run tauri dev` (port beda).
 - Cek TLS app asli: `echo | openssl s_client -connect 127.0.0.1:53317 -tls1_3` (harus X25519MLKEM768;
   `-tls1_2` harus ditolak).

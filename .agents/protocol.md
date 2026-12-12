@@ -24,6 +24,7 @@ Sumber kebenaran kode: `src-tauri/src/net/protocol.rs`. **Update keduanya bersam
 | `transfer_pause` | `transfer` | dua arah | |
 | `transfer_resume` | `transfer`, `resume_from[]` | dua arah | Juga dipakai setelah koneksi pulih |
 | `transfer_cancel` | `transfer` | dua arah | Penerima menghapus `.part` |
+| `transfer_complete` | `transfer` | penerima → pengirim | Semua file tersimpan & BLAKE3 cocok |
 
 `kind`: `files` \| `folder` \| `media` \| `clipboard`.
 
@@ -35,7 +36,29 @@ Sumber kebenaran kode: `src-tauri/src/net/protocol.rs`. **Update keduanya bersam
 - Sebelum `file_accept`: cek ruang disk ≥ `total` − yang sudah ada di `.part`; kalau kurang → `file_reject{no_space}`.
 - `.part` di-rename ke nama final hanya setelah BLAKE3 cocok.
 
-## Resume
+## Alur kirim file (`net/transfer.rs`)
+
+1. Pengirim membuka **koneksi TLS baru** ke perangkat tepercaya (bukan sesi chat → chat tidak
+   tertahan file besar). Pesan pertama setelah `hello` = `file_offer` (server memutuskan jenis
+   koneksi dari pesan pertama; maks 5 dtk).
+2. Penerima memvalidasi (`validate_offer`): 1–10 000 entri, path sesuai aturan di atas, tidak ada
+   duplikat (tanpa beda huruf besar/kecil), file tidak sekaligus folder entri lain, jumlah ukuran
+   == `total` (tanpa overflow). Gagal → `file_reject{declined}`, tidak tampil di UI.
+3. Maks **8 tawaran** menunggu jawaban sekaligus; lebih → `file_reject` langsung.
+4. UI menampilkan kartu **Accept / Decline** (batas 5 menit). Sebelum Accept, pesan apa pun dari
+   pengirim selain batal = pelanggaran → transfer gagal.
+5. Accept → cek ruang disk (`total` + 64 MiB sisa) → `file_accept{resume_from: [0,…]}` atau `file_reject{no_space}`.
+6. Pengirim stream tiap file: `file_chunk{index, offset}` + **satu** frame data (≤ 1 MiB), lalu
+   `file_done{index, blake3}`. Chunk harus berurutan (`offset` = byte yang sudah diterima) dan tidak
+   boleh melebihi ukuran yang ditawarkan.
+7. Penerima menulis ke `Downloads/.oper-<transfer>-<i>.part` (`create_new`, tidak pernah menimpa),
+   menghitung BLAKE3 sambil jalan. Ukuran & hash cocok → rename ke nama final (bentrok → ` (1)`).
+8. Semua selesai → `transfer_complete`. Gagal / batal → `transfer_cancel`, `.part` dihapus.
+   Pengirim baru menyatakan sukses setelah `transfer_complete` (maks 60 dtk).
+
+Belum ada: resume (Tahap 1b) — koneksi putus = gagal, kirim ulang dari awal.
+
+## Resume (Tahap 1b, belum diimplementasi)
 
 1. Koneksi putus → kedua sisi menandai transfer `paused` (bukan gagal). `.part` disimpan.
 2. Saat tersambung lagi, penerima mengirim `transfer_resume` dengan ukuran `.part` tiap entri.

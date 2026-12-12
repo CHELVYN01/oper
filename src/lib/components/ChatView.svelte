@@ -1,5 +1,8 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { getCurrentWebview } from "@tauri-apps/api/webview";
+  import { open as openDialog } from "@tauri-apps/plugin-dialog";
+  import TransferCard from "#lib/components/TransferCard.svelte";
   import { chat, MAX_CHAT_CHARS } from "#lib/stores/chat.svelte.ts";
   import { pairing } from "#lib/stores/pairing.svelte.ts";
   import { osIcon } from "#lib/os.ts";
@@ -13,6 +16,33 @@
   const deviceId = $derived(peer.device_id!);
   const messages = $derived(chat.thread(deviceId));
   const tooLong = $derived(draft.length > MAX_CHAT_CHARS);
+  let dragging = $state(false);
+
+  async function attach() {
+    const picked = await openDialog({ multiple: true, directory: false, title: `Send to ${peer.name}` });
+    if (picked) chat.sendFiles(deviceId, Array.isArray(picked) ? picked : [picked]);
+  }
+
+  // Drag & drop file dari file manager ke jendela → kirim ke perangkat ini.
+  $effect(() => {
+    let unlisten: (() => void) | undefined;
+    let alive = true;
+    getCurrentWebview()
+      .onDragDropEvent((e) => {
+        const p = e.payload;
+        if (p.type === "enter" || p.type === "over") dragging = true;
+        else if (p.type === "leave") dragging = false;
+        else if (p.type === "drop") {
+          dragging = false;
+          chat.sendFiles(deviceId, p.paths);
+        }
+      })
+      .then((u) => (alive ? (unlisten = u) : u()));
+    return () => {
+      alive = false;
+      unlisten?.();
+    };
+  });
 
   $effect(() => {
     chat.markRead(deviceId);
@@ -46,7 +76,18 @@
   const time = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 </script>
 
-<section class="flex h-full w-full flex-col">
+<section class="relative flex h-full w-full flex-col">
+  {#if dragging}
+    <div
+      class="pointer-events-none absolute inset-3 z-40 grid place-items-center rounded-2xl border-2 border-dashed border-emerald-500 bg-zinc-950/85"
+    >
+      <div class="text-center">
+        <p class="text-4xl">📥</p>
+        <p class="mt-2 font-semibold">Drop to send to {peer.name}</p>
+        <p class="text-sm text-zinc-400">Any file, any size. They'll be asked to accept.</p>
+      </div>
+    </div>
+  {/if}
   <header class="flex items-center gap-3 border-b border-zinc-800 px-5 py-3">
     <span class="text-2xl">{osIcon(peer.os)}</span>
     <div class="min-w-0 flex-1">
@@ -63,10 +104,15 @@
   <div bind:this={list} class="flex-1 space-y-2 overflow-y-auto px-5 py-4">
     {#if messages.length === 0}
       <p class="pt-10 text-center text-sm text-zinc-500">
-        Say hi to {peer.name}. Messages live only in memory and disappear when Oper closes.
+        Say hi to {peer.name}, or drop any file here. Messages live only in memory and disappear when Oper closes.
       </p>
     {/if}
     {#each messages as m (m.key)}
+      {#if m.kind === "transfer" && m.transfer && chat.transfers[m.transfer]}
+        <div class="flex {m.incoming ? 'justify-start' : 'justify-end'}">
+          <TransferCard t={chat.transfers[m.transfer]} peerName={peer.name} />
+        </div>
+      {:else}
       <div class="flex {m.incoming ? 'justify-start' : 'justify-end'}">
         <div
           class="max-w-[75%] rounded-2xl px-3.5 py-2 text-sm
@@ -84,6 +130,7 @@
           {#if m.error}<p class="text-[11px] text-red-300">{m.error}</p>{/if}
         </div>
       </div>
+      {/if}
     {/each}
   </div>
 
@@ -94,6 +141,13 @@
       send();
     }}
   >
+    <button
+      type="button"
+      class="rounded-lg px-2.5 py-2 text-base text-zinc-400 hover:bg-zinc-800"
+      title="Send files (or drag them here)"
+      aria-label="Send files"
+      onclick={attach}>📎</button
+    >
     <button
       type="button"
       class="rounded-lg px-2.5 py-2 font-mono text-xs {code ? 'bg-emerald-800 text-emerald-100' : 'text-zinc-400 hover:bg-zinc-800'}"

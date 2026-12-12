@@ -36,6 +36,30 @@ export type PairEvent =
 export const EVT_DEVICES_UPDATED = "devices://updated";
 export const EVT_PAIR = "pair://event";
 export const EVT_CHAT = "chat://message";
+export const EVT_TRANSFER = "transfer://event";
+
+export type OfferFile = { name: string; size: number };
+
+/** `NodeEvent` untuk kiriman file. */
+export type TransferEvent =
+  | { type: "file_offer"; transfer: string; peer_id: string; name: string; files: OfferFile[]; total: number }
+  | { type: "transfer_outgoing"; transfer: string; peer_id: string; files: OfferFile[]; total: number }
+  | { type: "transfer_progress"; transfer: string; done: number; total: number }
+  | { type: "transfer_done"; transfer: string; ok: boolean; reason: string | null; saved: string[] };
+
+/** Status satu transfer di UI (memori saja). */
+export type Transfer = {
+  id: string;
+  peerId: string;
+  incoming: boolean;
+  files: OfferFile[];
+  total: number;
+  done: number;
+  /** offered = menunggu jawabanmu; waiting = menunggu jawaban perangkat lain */
+  status: "offered" | "waiting" | "running" | "done" | "failed";
+  reason: string | null;
+  saved: string[];
+};
 
 /** `net::session::NodeEvent::Chat` */
 export type ChatEvent = {
@@ -51,6 +75,9 @@ export type ChatEvent = {
 /** Satu pesan di UI. Hanya di memori — hilang saat app ditutup. */
 export type ChatMessage = {
   key: number;
+  /** text = pesan chat; transfer = kartu kiriman file (`transfer` = id) */
+  kind: "text" | "transfer";
+  transfer?: string;
   text: string;
   format: "text" | "code";
   incoming: boolean;
