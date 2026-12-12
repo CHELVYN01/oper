@@ -1,12 +1,12 @@
 name: Build apps
 
-# Membuat installer untuk macOS / Windows / Linux. Jalankan manual dari tab Actions
-# ("Run workflow") atau otomatis saat push tag v* (mis. v0.1.0). Hasilnya di bagian Artifacts.
+# Builds installers for macOS / Windows / Linux. Run it manually from the Actions tab
+# ("Run workflow") or automatically on a v* tag push (e.g. v0.1.0). Output is under Artifacts.
 on:
   workflow_dispatch:
   push:
     tags: ["v*"]
-  # Juga saat PR mengubah konfigurasi build/bundle, supaya ketahuan rusak sebelum merge.
+  # Also when a PR changes the build/bundle config, so breakage shows up before merge.
   pull_request:
     paths:
       - .github/workflows/build.yml
@@ -79,7 +79,7 @@ jobs:
 
       - run: npm ci
 
-      # Tes juga dijalankan di OS ini, bukan hanya di Linux.
+      # Tests also run on this OS, not only on Linux.
       - name: Rust — tests
         working-directory: src-tauri
         run: cargo test

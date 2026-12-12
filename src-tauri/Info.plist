@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- macOS 15+: izin "Local Network" wajib agar mDNS & koneksi LAN jalan. -->
+  <!-- macOS 15+: "Local Network" permission is required for mDNS & LAN connections. -->
   <key>NSLocalNetworkUsageDescription</key>
   <string>Oper finds your other devices on this network and sends chats and files directly to them.</string>
   <key>NSBonjourServices</key>

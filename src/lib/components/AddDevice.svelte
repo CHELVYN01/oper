@@ -1,7 +1,7 @@
 <script lang="ts">
   import { devices } from "#lib/stores/devices.svelte.ts";
 
-  /** bar = baris lebar di Home; sidebar = tombol "+ Add device" yang membuka form. */
+  /** bar = wide row on Home; sidebar = "+ Add device" button that opens the form. */
   let { variant = "sidebar" }: { variant?: "bar" | "sidebar" } = $props();
 
   let open = $state(false);
@@ -10,7 +10,7 @@
   let busy = $state(false);
   let copied = $state(false);
 
-  /** Alamat perangkat ini untuk diketik di perangkat lain (port selalu ikut, bisa bukan default). */
+  /** This device's address to type on another device (port always included, may not be the default). */
   const ownAddress = $derived(devices.ip && devices.me ? `${devices.ip}:${devices.me.port}` : null);
 
   async function copyOwn() {

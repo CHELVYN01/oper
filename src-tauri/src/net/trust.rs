@@ -1,7 +1,7 @@
-//! Daftar perangkat tepercaya (hasil pairing) + kode pairing.
+//! Trusted devices (from pairing) + pairing code.
 //!
-//! Disimpan di `<app_data_dir>/trusted_peers.json`: id, nama, sidik jari sertifikat.
-//! Koneksi berikutnya dari id yang sama **wajib** memakai sertifikat yang sama.
+//! Stored in `<app_data_dir>/trusted_peers.json`: id, name, certificate fingerprint.
+//! Later connections from the same id **must** use the same certificate.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -17,23 +17,23 @@ pub struct Trusted {
     pub id: String,
     pub name: String,
     pub fingerprint: String,
-    /// Epoch detik.
+    /// Epoch seconds.
     pub paired_at: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrustStatus {
-    /// Sudah dipairing, sertifikat cocok.
+    /// Paired, certificate matches.
     Trusted,
-    /// Belum pernah dipairing.
+    /// Never paired.
     Unknown,
-    /// Id dikenal tapi sertifikat berbeda → kemungkinan peniru. Tolak.
+    /// Known id but a different certificate → likely an impostor. Reject.
     Mismatch,
 }
 
-/// Kode 6 digit untuk dibandingkan user di kedua layar. Dihitung dari sidik jari
-/// **kedua** sertifikat yang terlihat di sesi TLS, jadi penyusup di tengah (MITM)
-/// menghasilkan kode berbeda di masing-masing sisi. Tidak pernah dikirim lewat jaringan.
+/// 6-digit code the user compares on both screens. Derived from the fingerprints of
+/// **both** certificates seen in the TLS session, so a man in the middle (MITM)
+/// produces a different code on each side. Never sent over the network.
 pub fn pairing_code(fp_a: &str, fp_b: &str) -> String {
     let (lo, hi) = if fp_a <= fp_b {
         (fp_a, fp_b)
@@ -61,7 +61,7 @@ pub struct TrustStore {
 }
 
 impl TrustStore {
-    /// Muat daftar. Entri tidak valid (file diubah tangan) dibuang.
+    /// Load the list. Invalid entries (file edited by hand) are dropped.
     pub fn load(dir: &Path) -> Self {
         let path = dir.join(FILE_NAME);
         let saved: Saved = std::fs::read(&path)
@@ -97,7 +97,7 @@ impl TrustStore {
         self.lock().iter().any(|t| t.id == id)
     }
 
-    /// Tambah atau ganti (berdasarkan id).
+    /// Add or replace (by id).
     pub fn add(&self, t: Trusted) {
         let mut entries = self.lock();
         entries.retain(|e| e.id != t.id);
@@ -158,7 +158,7 @@ mod tests {
     #[test]
     fn mitm_sees_different_codes() {
         let (a, b, m) = (fp('a'), fp('b'), fp('c'));
-        // A berbicara dengan M, M berbicara dengan B.
+        // A talks to M, M talks to B.
         assert_ne!(pairing_code(&a, &m), pairing_code(&m, &b));
     }
 

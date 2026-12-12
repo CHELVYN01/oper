@@ -1,13 +1,13 @@
-//! Lapisan jaringan:
-//! - discovery: mDNS di LAN
-//! - manual:    perangkat manual (IP / MagicDNS Tailscale) + cek status
-//! - frame:     framing biner `[len][kind][payload]` dengan batas ukuran
-//! - identity:  sertifikat perangkat (self-signed) + sidik jari
-//! - tls:       TLS 1.3 mutual, verifikasi tanda tangan; kepercayaan via `trust`
-//! - trust:     daftar perangkat tepercaya + kode pairing 6 digit
-//! - session:   listener TLS + handshake `hello` + pairing
-//! - protocol:  format pesan (hello, chat, file_offer, ...)
-//! - sanitize:  pembersih teks dari jaringan
+//! Network layer:
+//! - discovery: mDNS on the LAN
+//! - manual:    manual devices (IP / Tailscale MagicDNS) + status checks
+//! - frame:     binary framing `[len][kind][payload]` with size limits
+//! - identity:  device certificate (self-signed) + fingerprint
+//! - tls:       mutual TLS 1.3, signature verification; trust via `trust`
+//! - trust:     trusted device list + 6-digit pairing code
+//! - session:   TLS listener + `hello` handshake + pairing
+//! - protocol:  message format (hello, chat, file_offer, ...)
+//! - sanitize:  cleans text received from the network
 
 pub mod discovery;
 pub mod frame;

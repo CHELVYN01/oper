@@ -1,85 +1,85 @@
-# Arsitektur
+# Architecture
 
 ```
-┌──────────── Perangkat A ────────────┐        ┌──────────── Perangkat B ────────────┐
+┌───────────── Device A ──────────────┐        ┌───────────── Device B ──────────────┐
 │ UI (Svelte)                         │        │ UI (Svelte)                         │
 │   invoke("cmd") ▲ listen("event")   │        │                                     │
 │ ────────────────┼────────────────── │        │                                     │
 │ Core (Rust/Tauri)                   │  TCP   │ Core (Rust/Tauri)                   │
 │   discovery ─ mDNS                  │ ◄────► │   listener :53317                   │
-│   peers     ─ daftar & status       │  TLS   │   transfer engine                   │
-│   transfer  ─ kirim/terima file     │        │                                     │
+│   peers     ─ list & status         │  TLS   │   transfer engine                   │
+│   transfer  ─ send/receive files    │        │                                     │
 └─────────────────────────────────────┘        └─────────────────────────────────────┘
 ```
 
-## Lapisan
+## Layers
 
-| Lapisan | Lokasi | Tanggung jawab |
+| Layer | Location | Responsibility |
 |---|---|---|
-| UI | `src/routes`, `src/lib/components` | Tampilan, input user, popup Terima/Tolak |
-| State UI | `src/lib/stores` | Daftar perangkat, percakapan (memori saja) |
-| Bridge | `src-tauri/src/lib.rs` | `#[tauri::command]` (UI → Rust) & `emit` event (Rust → UI) |
-| Perangkat | `src-tauri/src/device.rs` | Identitas lokal, port default |
-| Discovery | `src-tauri/src/net/discovery.rs` | mDNS advertise/browse; peer manual |
-| Protokol | `src-tauri/src/net/protocol.rs` | Enum `Message` (serde, tag `type`) |
-| Frame | `src-tauri/src/net/frame.rs` | `[len][kind][payload]`, maks 4 MiB |
-| Sesi | `src-tauri/src/net/session.rs` | `Node`: listener TLS 53317, handshake `hello`, cek trust, pairing |
-| Identitas | `src-tauri/src/net/identity.rs` | Sertifikat perangkat + sidik jari |
-| TLS | `src-tauri/src/net/tls.rs` | Config rustls (TLS 1.3 mutual) |
-| Trust | `src-tauri/src/net/trust.rs` | `trusted_peers.json` + kode pairing |
-| Sanitasi | `src-tauri/src/net/sanitize.rs` | Bersihkan teks dari jaringan |
-| Transfer | `src-tauri/src/net/transfer.rs` | Offer/Accept, stream per chunk (tanpa batas), BLAKE3, batal; resume menyusul |
+| UI | `src/routes`, `src/lib/components` | Screens, user input, Accept/Decline cards |
+| UI state | `src/lib/stores` | Device list, conversations (memory only) |
+| Bridge | `src-tauri/src/lib.rs` | `#[tauri::command]` (UI → Rust) & `emit` events (Rust → UI) |
+| Device | `src-tauri/src/device.rs` | Local identity, default port, friendly name |
+| Discovery | `src-tauri/src/net/discovery.rs` | mDNS advertise/browse |
+| Manual devices | `src-tauri/src/net/manual.rs` | IP / host / MagicDNS targets + status checks |
+| Protocol | `src-tauri/src/net/protocol.rs` | `Message` enum (serde, tag `type`) |
+| Frame | `src-tauri/src/net/frame.rs` | `[len][kind][payload]`, max 4 MiB |
+| Session | `src-tauri/src/net/session.rs` | `Node`: TLS listener on 53317, `hello` handshake, trust check, pairing, chat sessions |
+| Identity | `src-tauri/src/net/identity.rs` | Device certificate + fingerprint |
+| TLS | `src-tauri/src/net/tls.rs` | rustls config (mutual TLS 1.3) |
+| Trust | `src-tauri/src/net/trust.rs` | `trusted_peers.json` + pairing code |
+| Sanitize | `src-tauri/src/net/sanitize.rs` | Cleans text from the network |
+| Transfer | `src-tauri/src/net/transfer.rs` | Offer/Accept, chunked streaming (no size limit), BLAKE3, cancel; resume comes later |
 
-## Komunikasi UI ↔ Rust
+## UI ↔ Rust communication
 
-- **Command** (UI memanggil) — *tambahkan di sini setiap command baru*:
-  - `local_device() -> DeviceInfo`
+- **Commands** (called by the UI) — *add every new command here*:
+  - `local_device() -> DeviceInfo`, `local_ip() -> string | null`
   - `list_devices() -> Peer[]` (LAN + manual)
-  - `add_device(input: string) -> Peer` (error = pesan siap tampil, bahasa Inggris)
-  - `remove_device(id: string) -> bool`
-- **Event** (Rust mengirim):
-  - `devices://updated` — payload `Peer[]` (urut nama), dikirim setiap daftar berubah
-  - rencana: `chat://message`, `transfer://offer`, `transfer://progress`, `transfer://done`
-- Tipe TS cerminan struct Rust: `src/lib/types.ts`. State UI: `src/lib/stores/devices.svelte.ts`.
+  - `add_device(input) -> Peer` (error = display-ready English message), `remove_device(id) -> bool`
+  - `pair_device(id) -> name`, `pair_respond(peerId, accept)`, `forget_device(deviceId)`
+  - `send_chat(deviceId, text, code) -> ts`
+  - `send_files(deviceId, paths) -> transferId`, `respond_offer(transfer, accept)`, `cancel_transfer(transfer)`
+- **Events** (sent by Rust):
+  - `devices://updated` — payload `Peer[]` (sorted by name), sent whenever the list changes
+  - `pair://event` — `pair_prompt {peer_id, name, code, incoming}`, `pair_done {peer_id, ok, reason}`
+  - `chat://message` — `NodeEvent::Chat`
+  - `transfer://event` — `file_offer`, `transfer_outgoing`, `transfer_progress` (max 5×/s), `transfer_done {ok, reason, saved}`
+- TS mirrors of Rust structs: `src/lib/types.ts`. Stores: `devices`, `pairing`, `chat` in `src/lib/stores/`.
 
 ## Discovery (mDNS)
 
-- Service `_oper._tcp.local.`, instance = ID perangkat, host = `oper-<id>.local.`
-- TXT record: `id`, `name`, `os`, `ver`. Port = port listener.
-- Perangkat sendiri disaring berdasarkan `id`.
+- Service `_oper._tcp.local.`, instance = device ID, host = `oper-<id>.local.`
+- TXT record: `id`, `name`, `os`, `ver`. Port = listener port.
+- The device's own entry is filtered out by `id`.
 
-## Perangkat manual
+## Manual devices
 
-- `net/manual.rs`. Disimpan di `<app_data_dir>/manual_peers.json` (hanya alamat).
-- id `manual:<host>:<port>`; `via` = `tailscale` bila 100.64.0.0/10, fd7a:115c:a1e0::/48, atau `*.ts.net`.
-- Status: loop tiap 10 dtk, resolve + handshake `hello` (timeout 3 dtk). Online = lawannya app Oper;
-  nama/OS/versi diambil dari `hello`.
+- `net/manual.rs`. Stored in `<app_data_dir>/manual_peers.json` (addresses only).
+- id `manual:<host>:<port>`; `via` = `tailscale` for 100.64.0.0/10, fd7a:115c:a1e0::/48, or `*.ts.net`.
+- Status: loop every 10 s, resolve + `hello` handshake (3 s timeout). Online = the peer is the Oper app;
+  name/OS/version come from its `hello`.
 
-## Alur kirim file (rencana)
+## Pairing & trust
 
-1. A → B: `file_offer` (daftar nama + ukuran)
-2. B memunculkan popup → user Terima/Tolak → `file_accept` / `file_reject`
-3. A stream data biner → B tulis langsung ke `~/Downloads` (file `.part` dulu)
-4. A → B: `file_done` + hash BLAKE3 → B verifikasi → rename `.part` → selesai
-
-## Pairing & kepercayaan
-
-- File di `app_data_dir`: `identity.crt.der`, `identity.key.der` (0600), `trusted_peers.json`.
-- Command: `pair_device(id)` (async, selesai setelah kedua pihak menjawab), `pair_respond(peerId, accept)`,
-  `forget_device(deviceId)`. Event `pair://event`: `pair_prompt {peer_id,name,code,incoming}`, `pair_done {peer_id,ok,reason}`.
-- `Peer.paired` dihitung di `AppState::all_peers()` dari `trust.contains(device_id)`.
-- UI: `stores/pairing.svelte.ts`, `components/PairDialog.svelte`.
+- Files in `app_data_dir`: `identity.crt.der`, `identity.key.der` (0600), `trusted_peers.json`.
+- `Peer.paired` is computed in `AppState::all_peers()` from `trust.contains(device_id)`.
+- UI: `stores/pairing.svelte.ts`, `components/PairDialog.svelte`, `components/PeerPanel.svelte`.
 
 ## Chat
 
-- Command `send_chat(deviceId, text, code) -> ts`. Event `chat://message` = `NodeEvent::Chat`.
-- `AppState::addrs_of(device_id)` mengumpulkan alamat dari semua entri (LAN + manual) perangkat itu.
-- `dedup_peers`: perangkat yang sama (device_id) tampil sekali, utamakan yang online, lalu entri manual.
-- UI: chat terbuka bila perangkat terpilih `paired`. Riwayat per device_id, hanya di memori.
+- `AppState::addrs_of(device_id)` collects addresses from every entry (LAN + manual) of that device.
+- `dedup_peers`: the same device (device_id) is shown once, preferring the online entry, then the manual one.
+- UI: the chat opens when the selected device is `paired`. History per device_id, memory only.
 
-## Kirim file
+## File transfer
 
-- Command: `send_files(deviceId, paths) -> transferId`, `respond_offer(transfer, accept)`, `cancel_transfer(transfer)`.
-- Event `transfer://event`: `file_offer`, `transfer_outgoing`, `transfer_progress` (maks 5×/dtk), `transfer_done {ok, reason, saved}`.
-- Tujuan: `app.path().download_dir()` (`Node::set_download_dir`).
-- UI: `chat.transfers` + item thread `kind: "transfer"`; `components/TransferCard.svelte`.
+- Destination: `app.path().download_dir()` (`Node::set_download_dir`).
+- UI: `chat.transfers` + thread items with `kind: "transfer"`; `components/TransferCard.svelte`.
+- Flow details: `.agents/protocol.md` → *File transfer*.
+
+## Screens
+
+- `Home.svelte` (no device selected): hero, nearby devices, device grid, add-remote bar. Always fits one window.
+- `Sidebar.svelte` + `ChatView.svelte` (paired device) or `PeerPanel.svelte` (unpaired/offline).
+- `PairDialog.svelte` on top of everything.

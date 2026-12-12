@@ -1,4 +1,4 @@
-// Cerminan struct Rust — selaraskan manual dengan src-tauri/src.
+// Mirrors the Rust structs — keep in sync by hand with src-tauri/src.
 
 /** `device::DeviceInfo` */
 export type DeviceInfo = {
@@ -17,22 +17,22 @@ export type Peer = {
   version: string;
   addrs: string[];
   port: number;
-  /** lan = mDNS, manual = IP/host, tailscale = manual dengan alamat Tailscale */
+  /** lan = mDNS, manual = IP/host, tailscale = manual with a Tailscale address */
   via: "lan" | "manual" | "tailscale";
-  /** lan selalu true; manual = port Oper bisa dijangkau saat terakhir dicek */
+  /** lan is always true; manual = Oper's port was reachable at the last check */
   online: boolean;
-  /** UUID perangkat (mDNS / hello); null = belum pernah tersambung */
+  /** device UUID (mDNS / hello); null = never connected */
   device_id: string | null;
-  /** sudah dipairing (sertifikat tersimpan sebagai tepercaya) */
+  /** paired (certificate stored as trusted) */
   paired: boolean;
 };
 
-/** `net::session::NodeEvent` (tanpa `trust_changed`, yang dikirim sebagai devices://updated) */
+/** `net::session::NodeEvent` (without `trust_changed`, which is sent as devices://updated) */
 export type PairEvent =
   | { type: "pair_prompt"; peer_id: string; name: string; code: string; incoming: boolean }
   | { type: "pair_done"; peer_id: string; ok: boolean; reason: string | null };
 
-/** Event Tauri (lihat konstanta EVT_* di src-tauri/src/lib.rs). */
+/** Tauri events (see the EVT_* constants in src-tauri/src/lib.rs). */
 export const EVT_DEVICES_UPDATED = "devices://updated";
 export const EVT_PAIR = "pair://event";
 export const EVT_CHAT = "chat://message";
@@ -40,14 +40,14 @@ export const EVT_TRANSFER = "transfer://event";
 
 export type OfferFile = { name: string; size: number };
 
-/** `NodeEvent` untuk kiriman file. */
+/** `NodeEvent` for file transfers. */
 export type TransferEvent =
   | { type: "file_offer"; transfer: string; peer_id: string; name: string; files: OfferFile[]; total: number }
   | { type: "transfer_outgoing"; transfer: string; peer_id: string; files: OfferFile[]; total: number }
   | { type: "transfer_progress"; transfer: string; done: number; total: number }
   | { type: "transfer_done"; transfer: string; ok: boolean; reason: string | null; saved: string[] };
 
-/** Status satu transfer di UI (memori saja). */
+/** State of one transfer in the UI (memory only). */
 export type Transfer = {
   id: string;
   peerId: string;
@@ -55,7 +55,7 @@ export type Transfer = {
   files: OfferFile[];
   total: number;
   done: number;
-  /** offered = menunggu jawabanmu; waiting = menunggu jawaban perangkat lain */
+  /** offered = waiting for your answer; waiting = waiting for the other device's answer */
   status: "offered" | "waiting" | "running" | "done" | "failed";
   reason: string | null;
   saved: string[];
@@ -68,14 +68,14 @@ export type ChatEvent = {
   text: string;
   format: "text" | "code";
   lang: string | null;
-  /** waktu terima lokal (ms) */
+  /** local receive time (ms) */
   ts: number;
 };
 
-/** Satu pesan di UI. Hanya di memori — hilang saat app ditutup. */
+/** One message in the UI. Memory only — gone when the app closes. */
 export type ChatMessage = {
   key: number;
-  /** text = pesan chat; transfer = kartu kiriman file (`transfer` = id) */
+  /** text = chat message; transfer = file transfer card (`transfer` = id) */
   kind: "text" | "transfer";
   transfer?: string;
   text: string;

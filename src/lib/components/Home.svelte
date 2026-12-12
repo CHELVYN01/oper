@@ -10,7 +10,7 @@
   import type { Peer } from "#lib/types.ts";
 
   const online = $derived(devices.peers.filter((p) => p.online));
-  /** Perangkat tersimpan yang sedang tidak terjangkau — tetap ditampilkan agar tidak "hilang". */
+  /** Saved devices that are currently unreachable — still shown so they don't "disappear". */
   const offline = $derived(devices.peers.filter((p) => !p.online));
   const count = (via: Peer["via"]) => online.filter((p) => p.via === via).length;
   const breakdown = $derived(
@@ -23,13 +23,13 @@
       .map(([n, l]) => `${n} ${l}`)
       .join(" · "),
   );
-  /** Perangkat tepercaya yang online — tujuan langsung tombol "Send file" / "Start chat". */
+  /** Trusted devices that are online — direct targets of "Send file" / "Start chat". */
   const ready = $derived(online.filter((p) => p.paired && p.device_id));
   let dragging = $state(false);
-  /** Pesan yang terlihat jelas di bawah tombol (bukan label kecil). */
+  /** A clearly visible message under the buttons (not a small label). */
   let notice = $state<{ text: string; error?: boolean } | null>(null);
 
-  /** Tidak ada perangkat sama sekali → arahkan ke "Add a remote device". */
+  /** No devices at all → point to "Add a remote device". */
   function noDevices() {
     notice = {
       text:
@@ -42,13 +42,13 @@
     input?.focus();
   }
 
-  // File yang tertunda dikirim oleh ChatView begitu chat perangkat itu terbuka (juga setelah pairing).
+  // Pending files are sent by ChatView as soon as that device's chat opens (also after pairing).
   function open(peer: Peer) {
     devices.selectedId = peer.id;
   }
 
-  // Send file: selalu buka pemilih file dulu. Satu tujuan siap → langsung kirim;
-  // selain itu file disimpan dan user memilih perangkat dari daftar.
+  // Send file: always open the file picker first. One ready target → send right away;
+  // otherwise the files are held and the user picks a device from the list.
   async function sendFile() {
     notice = null;
     let picked: string | string[] | null;
@@ -71,7 +71,7 @@
       notice = { text: "Files are ready. Open a device below and pair it first — it takes one 6-digit code." };
   }
 
-  // Start chat: perangkat paired pertama → chat; belum ada yang paired → layar pairing perangkat pertama.
+  // Start chat: first paired device → chat; none paired yet → pairing screen of the first device.
   function startChat() {
     notice = null;
     if (ready.length > 0) devices.selectedId = ready[0].id;
@@ -79,7 +79,7 @@
     else noDevices();
   }
 
-  // Drop di Home → simpan dulu, lalu user memilih perangkat tujuan.
+  // Drop on Home → hold the files, then the user picks a destination device.
   $effect(() => {
     let unlisten: (() => void) | undefined;
     let alive = true;
@@ -117,7 +117,7 @@
     </span>
   </header>
 
-  <!-- Home selalu pas satu layar: halaman tidak pernah scroll; hanya daftar perangkat yang bisa scroll. -->
+  <!-- Home always fits one screen: the page never scrolls; only the device list can scroll. -->
   <main
     class="grid min-h-0 flex-1 grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-6 px-6 py-[clamp(14px,3vh,48px)] md:gap-10 md:px-12 wide:grid-cols-[minmax(0,1fr)_minmax(0,656px)] wide:gap-12"
   >
@@ -151,7 +151,7 @@
       {:else}
         <p class="label mt-[clamp(12px,2.5vh,32px)] text-muted">Drop files on this window anytime</p>
       {/if}
-      <!-- Swoosh mengisi sisa ruang kolom kiri sampai tepi bawah; mengecil sendiri, tidak pernah menimpa teks. -->
+      <!-- The swoosh fills the rest of the left column down to the bottom edge; it shrinks on its own and never covers text. -->
       <div class="relative -mb-[clamp(14px,3vh,48px)] min-h-0 flex-1">
         <Swoosh class="pointer-events-none absolute bottom-0 -left-32 h-[min(100%,440px)] w-auto" />
       </div>

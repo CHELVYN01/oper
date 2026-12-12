@@ -2,7 +2,7 @@
   let { class: klass = "" }: { class?: string } = $props();
 </script>
 
-<!-- Brand/Swoosh dari FigCraft (node 152), bayangan 12/4 blur 4. -->
+<!-- Brand/Swoosh from FigCraft (node 152), shadow 12/4 blur 4. -->
 <svg class={klass} viewBox="0 0 696 550" fill="none" aria-hidden="true">
   <defs>
     <filter id="swoosh-shadow" x="-5%" y="-5%" width="115%" height="115%">

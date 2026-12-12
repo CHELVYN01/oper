@@ -1,19 +1,19 @@
-//! Koneksi antar perangkat: listener TLS + handshake `hello` + pairing.
+//! Connections between devices: TLS listener + `hello` handshake + pairing.
 //!
-//! Alur setiap koneksi:
-//! 1. TCP → **TLS 1.3 mutual** (kedua sisi menunjukkan sertifikat perangkat).
-//! 2. Klien kirim `hello`, server validasi lalu balas `hello`.
-//! 3. Cek daftar tepercaya: `id` + sidik jari sertifikat lawan bicara.
-//!    - cocok → tepercaya → **sesi**: koneksi tetap terbuka, dua arah (chat, nanti file);
-//!    - `id` dikenal tapi sertifikat beda → tolak (kemungkinan peniru);
-//!    - belum dikenal → hanya `pair_request` yang diterima.
-//! 4. Pairing: kedua layar menampilkan kode 6 digit (dari sidik jari kedua sertifikat,
-//!    tidak pernah dikirim). Masing-masing user menekan konfirmasi → kirim `pair_confirm`.
-//!    Hanya bila **keduanya** setuju, perangkat disimpan sebagai tepercaya.
+//! Flow of every connection:
+//! 1. TCP → **mutual TLS 1.3** (both sides present their device certificate).
+//! 2. The client sends `hello`; the server validates it and replies with `hello`.
+//! 3. Check the trusted list: `id` + the peer's certificate fingerprint.
+//!    - match → trusted → **session**: the connection stays open, two-way (chat; files separately);
+//!    - known `id` but a different certificate → reject (likely an impostor);
+//!    - unknown → only `pair_request` is accepted.
+//! 4. Pairing: both screens show a 6-digit code (from both certificates' fingerprints,
+//!    never sent). Each user presses confirm → `pair_confirm` is sent.
+//!    Only if **both** agree is the device stored as trusted.
 //!
-//! Pertahanan: timeout handshake (anti-slowloris), batas koneksi (anti-flood), batas
-//! ukuran frame, validasi `hello`, satu prompt pairing masuk sekaligus (anti-spam),
-//! timeout pairing.
+//! Defenses: handshake timeout (anti-slowloris), connection limit (anti-flood), frame
+//! size limit, `hello` validation, one incoming pairing prompt at a time (anti-spam),
+//! pairing timeout.
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -39,21 +39,21 @@ use crate::net::tls::{self, SERVER_NAME, peer_fingerprint};
 use crate::net::transfer::{OfferFile, TransferCtl};
 use crate::net::trust::{TrustStatus, TrustStore, Trusted, pairing_code};
 
-/// Panjang maksimum satu pesan chat (karakter). Lebih panjang → kirim sebagai file.
+/// Maximum length of one chat message (characters). Longer → send it as a file.
 pub const MAX_CHAT_CHARS: usize = 64 * 1024;
-/// Batas pesan masuk per detik per sesi; lewat batas → sesi diputus (anti-spam).
+/// Incoming messages per second per session; over the limit → session closed (anti-spam).
 pub const MAX_MESSAGES_PER_SEC: u32 = 30;
 const MAX_LANG_CHARS: usize = 32;
 
 #[derive(Debug, Clone)]
 pub struct ListenerConfig {
-    /// Waktu maksimum dari koneksi masuk sampai TLS + `hello` selesai.
+    /// Maximum time from an incoming connection until TLS + `hello` complete.
     pub handshake_timeout: Duration,
-    /// Koneksi bersamaan maksimum; kelebihannya langsung ditutup.
+    /// Maximum concurrent connections; extra ones are closed immediately.
     pub max_connections: usize,
-    /// Waktu maksimum user untuk membandingkan & mengonfirmasi kode pairing.
+    /// Maximum time for the user to compare & confirm the pairing code.
     pub pair_timeout: Duration,
-    /// Waktu maksimum user untuk Accept/Decline kiriman file.
+    /// Maximum time for the user to Accept/Decline a file offer.
     pub offer_timeout: Duration,
 }
 
@@ -68,7 +68,7 @@ impl Default for ListenerConfig {
     }
 }
 
-/// Identitas perangkat lain setelah `hello` tervalidasi.
+/// Identity of another device after its `hello` was validated.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Remote {
     pub id: String,
@@ -77,7 +77,7 @@ pub struct Remote {
     pub version: String,
 }
 
-/// Hasil koneksi + `hello`: siapa lawannya dan apakah ia tepercaya.
+/// Result of connect + `hello`: who the peer is and whether it is trusted.
 #[derive(Debug, Clone)]
 pub struct Verified {
     pub remote: Remote,
@@ -85,7 +85,7 @@ pub struct Verified {
     pub trust: TrustStatus,
 }
 
-/// Pesan error juga tampil di UI → bahasa Inggris.
+/// Error messages are also shown in the UI → English.
 #[derive(Debug, thiserror::Error)]
 pub enum HandshakeError {
     #[error("Timed out")]
@@ -124,11 +124,11 @@ pub enum HandshakeError {
     Frame(#[from] FrameError),
 }
 
-/// Event untuk UI.
+/// Events for the UI.
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum NodeEvent {
-    /// Tampilkan kode; user menjawab lewat `Node::respond(peer_id, ..)`.
+    /// Show the code; the user answers via `Node::respond(peer_id, ..)`.
     PairPrompt {
         peer_id: String,
         name: String,
@@ -140,9 +140,9 @@ pub enum NodeEvent {
         ok: bool,
         reason: Option<String>,
     },
-    /// Daftar tepercaya berubah.
+    /// The trusted list changed.
     TrustChanged,
-    /// Kiriman file masuk; user menjawab lewat `Node::respond_offer`.
+    /// Incoming file offer; the user answers via `Node::respond_offer`.
     FileOffer {
         transfer: String,
         peer_id: String,
@@ -150,7 +150,7 @@ pub enum NodeEvent {
         files: Vec<OfferFile>,
         total: u64,
     },
-    /// Kiriman keluar dimulai (sebelum perangkat lain menjawab).
+    /// Outgoing transfer started (before the other device answers).
     TransferOutgoing {
         transfer: String,
         peer_id: String,
@@ -162,14 +162,14 @@ pub enum NodeEvent {
         done: u64,
         total: u64,
     },
-    /// Selesai: berhasil, ditolak, dibatalkan, atau gagal. `saved` = path file di penerima.
+    /// Finished: succeeded, declined, cancelled, or failed. `saved` = file path on the receiver.
     TransferDone {
         transfer: String,
         ok: bool,
         reason: Option<String>,
         saved: Vec<String>,
     },
-    /// Pesan chat masuk dari perangkat tepercaya `peer_id`. `ts` = waktu terima (ms).
+    /// Incoming chat from trusted device `peer_id`. `ts` = receive time (ms).
     Chat {
         peer_id: String,
         text: String,
@@ -179,8 +179,8 @@ pub enum NodeEvent {
     },
 }
 
-/// Bersihkan chat masuk: buang karakter kontrol kecuali baris baru & tab.
-/// (Bidi dibiarkan: teks RTL sah. UI menampilkan sebagai teks, bukan HTML.)
+/// Clean incoming chat: drop control characters except newline & tab.
+/// (Bidi is kept: RTL text is legitimate. The UI renders it as text, not HTML.)
 pub fn clean_chat(text: &str) -> Option<String> {
     if text.chars().count() > MAX_CHAT_CHARS {
         return None;
@@ -194,7 +194,7 @@ pub fn clean_chat(text: &str) -> Option<String> {
 
 type Events = Box<dyn Fn(NodeEvent) + Send + Sync>;
 
-/// `hello` milik perangkat ini.
+/// This device's `hello`.
 pub fn local_hello(local: &DeviceInfo) -> Message {
     Message::Hello {
         proto: PROTOCOL_VERSION,
@@ -205,7 +205,7 @@ pub fn local_hello(local: &DeviceInfo) -> Message {
     }
 }
 
-/// Validasi `hello` dari lawan bicara dan bersihkan isinya.
+/// Validate the peer's `hello` and clean its contents.
 pub fn validate_hello(msg: Message, own_id: &str) -> Result<Remote, HandshakeError> {
     let Message::Hello {
         proto,
@@ -258,7 +258,7 @@ async fn within<T>(
         .map_err(|_| HandshakeError::Timeout)?
 }
 
-/// Perangkat ini di jaringan: identitas, daftar tepercaya, pairing yang menunggu user.
+/// This device on the network: identity, trusted list, pairings waiting for the user.
 pub struct Node {
     pub local: DeviceInfo,
     pub identity: Identity,
@@ -266,13 +266,13 @@ pub struct Node {
     pub cfg: ListenerConfig,
     acceptor: TlsAcceptor,
     connector: TlsConnector,
-    /// Pairing yang menunggu jawaban user, per id perangkat lain.
+    /// Pairings waiting for the user's answer, per other device id.
     pending: Mutex<HashMap<String, oneshot::Sender<bool>>>,
-    /// Sesi terbuka per id perangkat tepercaya: (token sesi, antrean kirim).
+    /// Open sessions per trusted device id: (session token, send queue).
     sessions: Mutex<HashMap<String, (Uuid, mpsc::Sender<Message>)>>,
-    /// Transfer berjalan / menunggu jawaban.
+    /// Transfers running / waiting for an answer.
     pub(crate) transfers: Mutex<HashMap<Uuid, TransferCtl>>,
-    /// Folder tujuan file masuk.
+    /// Destination folder for incoming files.
     download_dir: Mutex<std::path::PathBuf>,
     events: Events,
 }
@@ -315,7 +315,7 @@ impl Node {
             .clone()
     }
 
-    /// Jawaban user atas `PairPrompt`. `false` bila tidak ada pairing yang menunggu.
+    /// The user's answer to a `PairPrompt`. `false` if no pairing is waiting.
     pub fn respond(&self, peer_id: &str, accept: bool) -> bool {
         match self.lock_pending().remove(peer_id) {
             Some(tx) => tx.send(accept).is_ok(),
@@ -323,7 +323,7 @@ impl Node {
         }
     }
 
-    /// Lupakan perangkat tepercaya.
+    /// Forget a trusted device.
     pub fn forget(&self, device_id: &str) -> bool {
         let removed = self.trust.remove(device_id);
         if removed {
@@ -332,8 +332,8 @@ impl Node {
         removed
     }
 
-    /// Kirim chat ke perangkat tepercaya `device_id`. Pakai sesi yang ada, atau sambung
-    /// ke salah satu `addrs`. Mengembalikan waktu kirim (ms).
+    /// Send a chat to trusted device `device_id`. Uses the existing session, or connects
+    /// to one of `addrs`. Returns the send time (ms).
     pub async fn send_chat(
         self: &Arc<Self>,
         device_id: &str,
@@ -359,7 +359,7 @@ impl Node {
         {
             return Ok(ts);
         }
-        // Belum ada sesi / sesi lama putus → sambung baru.
+        // No session yet / old session dropped → connect again.
         let mut last = HandshakeError::Unreachable;
         for addr in addrs {
             match self.open_to(*addr, device_id).await {
@@ -381,7 +381,7 @@ impl Node {
         Err(last)
     }
 
-    /// Ada sesi terbuka dengan `device_id`?
+    /// Is there an open session with `device_id`?
     pub fn is_connected(&self, device_id: &str) -> bool {
         self.session(device_id).is_some_and(|tx| !tx.is_closed())
     }
@@ -403,7 +403,7 @@ impl Node {
         Ok(tx)
     }
 
-    /// Sambung ke `addr` dan pastikan lawannya perangkat tepercaya `device_id`.
+    /// Connect to `addr` and make sure the peer is trusted device `device_id`.
     pub(crate) async fn connect_trusted(
         &self,
         addr: SocketAddr,
@@ -420,7 +420,7 @@ impl Node {
         }
     }
 
-    /// Coba alamat satu per satu; berhenti pada jawaban final (mis. belum dipairing).
+    /// Try addresses one by one; stop at a final answer (e.g. not paired).
     pub(crate) async fn connect_trusted_any(
         &self,
         addrs: &[SocketAddr],
@@ -441,7 +441,7 @@ impl Node {
         Err(last)
     }
 
-    /// Daftarkan sesi lalu kembalikan antrean kirim + task yang menjalankannya.
+    /// Register the session, then return the send queue + the task that runs it.
     fn start_session<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
         self: &Arc<Self>,
         stream: S,
@@ -460,7 +460,7 @@ impl Node {
             if let Err(e) = node.run_session(stream, rx, &remote.id, first).await
                 && !matches!(e, HandshakeError::Frame(FrameError::Closed))
             {
-                eprintln!("[oper] sesi dengan {} berakhir: {e}", remote.name);
+                eprintln!("[oper] session with {} ended: {e}", remote.name);
             }
             let mut sessions = node.lock_sessions();
             if sessions.get(&remote.id).is_some_and(|(t, _)| *t == token) {
@@ -499,7 +499,7 @@ impl Node {
                 if count > MAX_MESSAGES_PER_SEC {
                     return Err::<(), _>(HandshakeError::Busy);
                 }
-                // Pesan lain (file, dst.) menyusul; diabaikan untuk kompatibilitas.
+                // Other messages (files, etc.) come later; ignored for compatibility.
                 if let Frame::Control(Message::Chat {
                     text, format, lang, ..
                 }) = frame
@@ -510,7 +510,7 @@ impl Node {
                         text,
                         format,
                         lang: lang.and_then(|l| clean(Some(&l), MAX_LANG_CHARS)),
-                        // Waktu terima lokal: jam pengirim tidak dipercaya.
+                        // Local receive time: the sender's clock is not trusted.
                         ts: now_ms(),
                     });
                 }
@@ -528,12 +528,12 @@ impl Node {
         self.sessions.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Sambung, TLS, `hello`, lalu tutup. Dipakai cek status perangkat.
+    /// Connect, TLS, `hello`, then close. Used for device status checks.
     pub async fn probe(&self, addr: SocketAddr) -> Result<Verified, HandshakeError> {
         self.connect(addr).await.map(|(_, v)| v)
     }
 
-    /// Pairing dengan perangkat di `addr` (sisi yang memulai). Sudah tepercaya → langsung ok.
+    /// Pair with the device at `addr` (initiating side). Already trusted → ok right away.
     pub async fn pair(&self, addr: SocketAddr) -> Result<Remote, HandshakeError> {
         let (mut tls, v) = self.connect(addr).await?;
         match v.trust {
@@ -576,7 +576,7 @@ impl Node {
         .await
     }
 
-    /// Terima koneksi selamanya. Tiap koneksi di task sendiri, dibatasi `max_connections`.
+    /// Accept connections forever. Each connection runs in its own task, capped by `max_connections`.
     pub async fn serve(self: Arc<Self>, listener: TcpListener) {
         let slots = Arc::new(Semaphore::new(self.cfg.max_connections));
         loop {
@@ -584,16 +584,16 @@ impl Node {
                 continue;
             };
             let Ok(permit) = slots.clone().try_acquire_owned() else {
-                drop(stream); // penuh → tolak
+                drop(stream); // full → reject
                 continue;
             };
             let node = self.clone();
             tokio::spawn(async move {
-                let _permit = permit; // dipegang selama sesi → ikut batas koneksi
+                let _permit = permit; // held for the whole session → counts toward the connection limit
                 if let Err(e) = node.handle(stream).await
                     && !matches!(e, HandshakeError::Frame(FrameError::Closed))
                 {
-                    eprintln!("[oper] koneksi dari {peer_addr} ditolak: {e}");
+                    eprintln!("[oper] connection from {peer_addr} rejected: {e}");
                 }
             });
         }
@@ -622,7 +622,7 @@ impl Node {
         match v.trust {
             TrustStatus::Mismatch => Err(HandshakeError::CertificateChanged),
             TrustStatus::Trusted => {
-                // Pesan pertama menentukan jenis koneksi: kiriman file atau sesi chat.
+                // The first message decides the connection type: file transfer or chat session.
                 match within(limit, async { Ok(read_frame(&mut tls).await?) }).await? {
                     Frame::Control(Message::FileOffer {
                         transfer,
@@ -649,7 +649,7 @@ impl Node {
         }
     }
 
-    /// Tampilkan kode, tunggu konfirmasi kedua pihak, simpan sebagai tepercaya bila sah.
+    /// Show the code, wait for both sides to confirm, store as trusted if valid.
     async fn run_pairing<S: AsyncRead + AsyncWrite + Unpin>(
         &self,
         mut stream: S,
@@ -659,7 +659,7 @@ impl Node {
         let peer_id = v.remote.id.clone();
         let rx = {
             let mut pending = self.lock_pending();
-            // Masuk: hanya satu prompt sekaligus (anti-spam). Keluar: satu per perangkat.
+            // Incoming: only one prompt at a time (anti-spam). Outgoing: one per device.
             if (incoming && !pending.is_empty()) || pending.contains_key(&peer_id) {
                 None
             } else {
@@ -704,14 +704,14 @@ impl Node {
     }
 }
 
-/// Berapa lama menunggu sisa data lawan bicara sebelum menutup koneksi pairing yang gagal.
+/// How long to wait for the peer's remaining data before closing a failed pairing connection.
 const PAIR_LINGER: Duration = Duration::from_secs(1);
 
-/// Tunggu jawaban user lokal dan `pair_confirm` lawan bicara (urutan bebas).
+/// Wait for the local user's answer and the peer's `pair_confirm` (any order).
 ///
-/// Saat gagal, koneksi ditutup dengan rapi (close_notify, lalu tunggu sebentar jawaban lawan)
-/// supaya `pair_confirm { ok: false }` kita sampai. Bila socket ditutup selagi data lawan
-/// belum dibaca, OS (terutama macOS) mengirim RST dan lawan kehilangan pesan penolakan.
+/// On failure the connection is closed cleanly (close_notify, then briefly wait for the peer's answer)
+/// so our `pair_confirm { ok: false }` arrives. If the socket closes while the peer's data is
+/// still unread, the OS (macOS in particular) sends RST and the peer loses the decline message.
 async fn confirm<S: AsyncRead + AsyncWrite + Unpin>(
     stream: S,
     mut local: oneshot::Receiver<bool>,
@@ -735,7 +735,7 @@ async fn confirm<S: AsyncRead + AsyncWrite + Unpin>(
             answer = &mut local, if !mine_ok => {
                 let ok = answer.unwrap_or(false);
                 if let Err(e) = write_message(&mut wr, &Message::PairConfirm { ok }).await {
-                    // Lawan mungkin sudah menolak lalu menutup; utamakan jawabannya bila masih terbaca.
+                    // The peer may already have declined and closed; prefer its answer if still readable.
                     if !theirs_ok
                         && let Ok(Ok(Frame::Control(Message::PairConfirm { ok: false }))) =
                             tokio::time::timeout(PAIR_LINGER, &mut theirs).await
@@ -777,12 +777,12 @@ fn now_secs() -> i64 {
         .unwrap_or(0)
 }
 
-/// Bind listener. Port 0 = port acak (untuk tes).
+/// Bind the listener. Port 0 = random port (for tests).
 pub async fn bind(port: u16) -> std::io::Result<TcpListener> {
     TcpListener::bind(("0.0.0.0", port)).await
 }
 
-/// Node untuk tes & `fake_peer`: identitas + daftar tepercaya di folder sementara.
+/// Node for tests & `fake_peer`: identity + trusted list in a temporary folder.
 pub fn test_node(
     name: &str,
     cfg: ListenerConfig,
@@ -796,13 +796,13 @@ pub fn test_node(
         version: env!("CARGO_PKG_VERSION").into(),
         port: 0,
     };
-    let identity = Identity::generate().expect("identitas");
+    let identity = Identity::generate().expect("identity");
     let node = Node::new(local, identity, TrustStore::load(&dir), cfg, events).expect("node");
     node.set_download_dir(dir.join("downloads"));
     node
 }
 
-/// Jalankan `node` di port acak localhost. Mengembalikan alamatnya.
+/// Run `node` on a random localhost port. Returns its address.
 pub async fn spawn_test_server(node: Arc<Node>) -> SocketAddr {
     let listener = bind(0).await.expect("bind");
     let port = listener.local_addr().expect("addr").port();
@@ -816,7 +816,7 @@ mod tests {
 
     type Log = Arc<Mutex<Vec<NodeEvent>>>;
 
-    /// Node yang otomatis menjawab prompt pairing dengan `answer` dan mencatat event.
+    /// Node that automatically answers pairing prompts with `answer` and records events.
     fn auto_log(name: &str, answer: bool) -> (Arc<Node>, Log) {
         let slot: Arc<Mutex<Option<std::sync::Weak<Node>>>> = Arc::default();
         let log: Log = Arc::default();
@@ -894,7 +894,7 @@ mod tests {
             .send_chat(
                 &server.local.id,
                 &[addr],
-                "halo\u{7}".into(),
+                "hello\u{7}".into(),
                 ChatFormat::Text,
             )
             .await
@@ -902,20 +902,20 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(150)).await;
         assert_eq!(
             chats(&server_log),
-            vec![(client.local.id.clone(), "halo".to_string())]
+            vec![(client.local.id.clone(), "hello".to_string())]
         );
         assert!(client.is_connected(&server.local.id));
         assert!(server.is_connected(&client.local.id));
 
-        // Server membalas lewat sesi yang sama (tanpa alamat).
+        // The server replies over the same session (no address).
         server
-            .send_chat(&client.local.id, &[], "balik".into(), ChatFormat::Code)
+            .send_chat(&client.local.id, &[], "back".into(), ChatFormat::Code)
             .await
             .unwrap();
         tokio::time::sleep(Duration::from_millis(150)).await;
         assert_eq!(
             chats(&client_log),
-            vec![(server.local.id.clone(), "balik".to_string())]
+            vec![(server.local.id.clone(), "back".to_string())]
         );
     }
 

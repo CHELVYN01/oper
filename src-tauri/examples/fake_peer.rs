@@ -1,14 +1,14 @@
-//! Perangkat palsu untuk menguji discovery di satu mesin.
+//! Fake device for testing on a single machine.
 //!
-//!   cargo run --example fake_peer -- "Laptop-Palsu"
+//!   cargo run --example fake_peer -- "Fake-Laptop"
 //!
-//! Muncul di sidebar Oper; tekan Enter untuk pamit. Juga mencetak perangkat yang ia lihat.
-//! Juga menjalankan listener Oper sungguhan (TLS) di port 53399:
-//! - tambah manual `127.0.0.1:53399` → tampil online dengan nama perangkat palsu ini;
-//! - tekan **Pair** di app → kode tercetak di sini dan **disetujui otomatis**
-//!   (hanya untuk uji; app asli selalu menunggu user);
-//! - kirim chat setelah paired → dicetak di sini dan dibalas `echo: …`;
-//! - kirim file → diterima otomatis ke `<tmp>/oper-fake-<nama>/downloads`.
+//! Shows up in Oper's device list; press Enter to say goodbye. Also prints the devices it sees.
+//! Also runs a real Oper listener (TLS) on port 53399:
+//! - add `127.0.0.1:53399` manually → shown online with this fake device's name;
+//! - press **Pair** in the app → the code is printed here and **approved automatically**
+//!   (testing only; the real app always waits for the user);
+//! - send a chat once paired → printed here and answered with `echo: …`;
+//! - send files → accepted automatically into `<tmp>/oper-fake-<name>/downloads`.
 
 use std::sync::{Arc, Mutex, Weak};
 
@@ -21,7 +21,7 @@ use oper_lib::net::trust::TrustStore;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = std::env::args()
         .nth(1)
-        .unwrap_or_else(|| "Laptop-Palsu".into());
+        .unwrap_or_else(|| "Fake-Laptop".into());
     let dir = std::env::temp_dir().join(format!("oper-fake-{name}"));
     let local = DeviceInfo {
         id: load_or_create_id(&dir),
@@ -31,12 +31,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         port: 53399,
     };
     println!(
-        "Mengumumkan \"{}\" ({})… tekan Enter untuk berhenti.",
+        "Announcing \"{}\" ({})… press Enter to stop.",
         local.name, local.id
     );
 
     let _discovery = Discovery::start(&local, |peers| {
-        println!("— perangkat terlihat: {}", peers.len());
+        println!("— devices seen: {}", peers.len());
         for p in peers {
             println!(
                 "  • {} [{}] {}:{} ",
@@ -48,7 +48,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     })?;
 
-    // Listener Oper sungguhan (TLS + hello + pairing) di runtime tokio terpisah.
+    // Real Oper listener (TLS + hello + pairing) on a separate tokio runtime.
     let rt = tokio::runtime::Runtime::new()?;
     let me: Arc<Mutex<Weak<Node>>> = Arc::default();
     let me2 = me.clone();
@@ -64,23 +64,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 code,
                 ..
             } => {
-                println!(">> Pairing dari \"{name}\" — kode {code} (disetujui otomatis)");
+                println!(">> Pairing from \"{name}\" — code {code} (approved automatically)");
                 if let Some(n) = me2.lock().ok().and_then(|w| w.upgrade()) {
                     n.respond(&peer_id, true);
                 }
             }
             NodeEvent::PairDone { ok, reason, .. } => {
                 println!(
-                    ">> Pairing selesai: {}",
+                    ">> Pairing finished: {}",
                     if ok {
-                        "BERHASIL".into()
+                        "OK".into()
                     } else {
                         reason.unwrap_or_default()
                     }
                 );
             }
             NodeEvent::TrustChanged => {}
-            // Kiriman file: terima otomatis ke folder fake_peer.
+            // File offer: accept automatically into fake_peer's folder.
             NodeEvent::FileOffer {
                 transfer,
                 files,
@@ -88,7 +88,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ..
             } => {
                 println!(
-                    ">> Kiriman {} file ({total} byte) — diterima otomatis",
+                    ">> Offer of {} file(s) ({total} bytes) — accepted automatically",
                     files.len()
                 );
                 if let Some(n) = me2.lock().ok().and_then(|w| w.upgrade()) {
@@ -100,14 +100,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             } => {
                 if ok {
                     for path in saved {
-                        println!(">> Tersimpan: {path}");
+                        println!(">> Saved: {path}");
                     }
                 } else {
-                    println!(">> Transfer gagal: {}", reason.unwrap_or_default());
+                    println!(">> Transfer failed: {}", reason.unwrap_or_default());
                 }
             }
             NodeEvent::TransferOutgoing { .. } | NodeEvent::TransferProgress { .. } => {}
-            // Bot echo: balas setiap chat lewat sesi yang sama.
+            // Echo bot: answer every chat over the same session.
             NodeEvent::Chat {
                 peer_id,
                 text,
@@ -119,7 +119,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     tokio::spawn(async move {
                         let reply = format!("echo: {text}");
                         if let Err(e) = n.send_chat(&peer_id, &[], reply, format).await {
-                            println!(">> Gagal membalas: {e}");
+                            println!(">> Reply failed: {e}");
                         }
                     });
                 }
@@ -128,22 +128,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     *me.lock().map_err(|_| "lock")? = Arc::downgrade(&node);
     node.set_download_dir(dir.join("downloads"));
-    println!("File masuk disimpan di {}", node.download_dir().display());
+    println!(
+        "Incoming files are saved to {}",
+        node.download_dir().display()
+    );
     let listener = rt.block_on(session::bind(local.port))?;
     rt.spawn(node.clone().serve(listener));
     println!(
-        "Listener Oper (TLS) di port {} — uji tambah manual: 127.0.0.1:{}",
+        "Oper listener (TLS) on port {} — to test manual add: 127.0.0.1:{}",
         local.port, local.port
     );
 
     let (tx, rx) = std::sync::mpsc::channel();
     ctrlc_like(tx);
     let _ = rx.recv();
-    println!("Pamit.");
+    println!("Goodbye.");
     Ok(())
 }
 
-/// Tunggu Enter (tanpa dependensi tambahan untuk sinyal).
+/// Wait for Enter (no extra dependency for signals).
 fn ctrlc_like(tx: std::sync::mpsc::Sender<()>) {
     std::thread::spawn(move || {
         let mut s = String::new();

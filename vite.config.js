@@ -11,7 +11,7 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(() => ({
   plugins: [
     tailwindcss(),
-    // Tauri tidak punya server Node untuk SSR → SPA statis dengan fallback index.html.
+    // Tauri has no Node server for SSR → static SPA with an index.html fallback.
     // https://v2.tauri.app/start/frontend/sveltekit/
     sveltekit({
       preprocess: vitePreprocess(),

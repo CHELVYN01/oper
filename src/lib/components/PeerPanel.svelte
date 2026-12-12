@@ -3,7 +3,7 @@
   import { osLabel } from "#lib/os.ts";
   import type { Peer } from "#lib/types.ts";
 
-  /** Perangkat terpilih yang belum bisa diajak chat: belum dipairing atau offline. */
+  /** Selected device that can't chat yet: not paired or offline. */
   let { peer }: { peer: Peer } = $props();
 </script>
 

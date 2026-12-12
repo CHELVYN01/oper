@@ -1,4 +1,4 @@
-/** 1536 → "1.5 KB". Basis 1024, satu angka desimal. */
+/** 1536 → "1.5 KB". Base 1024, one decimal. */
 export function formatBytes(n: number): string {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let i = 0;
@@ -9,7 +9,7 @@ export function formatBytes(n: number): string {
   return `${i === 0 ? n : n.toFixed(n < 10 ? 1 : 0)} ${units[i]}`;
 }
 
-/** Label tipe file untuk ikon: "report.pdf" → "PDF". */
+/** File type label for the icon: "report.pdf" → "PDF". */
 export function fileTag(name: string): string {
   const dot = name.lastIndexOf(".");
   const ext = dot > 0 ? name.slice(dot + 1) : "";

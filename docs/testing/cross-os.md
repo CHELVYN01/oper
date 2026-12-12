@@ -1,47 +1,47 @@
-# Uji lintas OS (Tahap 2)
+# Cross-OS testing (Stage 2)
 
-Tujuan: memastikan Fedora ↔ Windows ↔ macOS bisa saling menemukan, pairing, chat, dan kirim file
-di **satu Wi-Fi**, tanpa konfigurasi apa pun.
+Goal: make sure Fedora ↔ Windows ↔ macOS can find each other, pair, chat, and send files
+on **one Wi-Fi network**, with no configuration at all.
 
-## Persiapan
+## Setup
 
-| Perangkat | Installer | Catatan pertama kali dibuka |
+| Device | Installer | First launch |
 |---|---|---|
-| Fedora | `oper-linux` → `.rpm` (`sudo dnf install ./Oper-*.rpm`) | Tidak ada; zona `FedoraWorkstation` sudah membuka port (cek: `scripts/firewall-linux.sh`) |
-| Windows | `oper-windows` → `Oper_*_x64-setup.exe` | SmartScreen: **More info → Run anyway**. Firewall: centang **Private networks → Allow** |
-| macOS | `oper-macos` → `.dmg` | `xattr -dr com.apple.quarantine /Applications/Oper.app`, lalu **Allow** untuk *Local Network* |
+| Fedora | `oper-linux` → `.rpm` (`sudo dnf install ./Oper-*.rpm`) | Nothing; the `FedoraWorkstation` zone already opens the port (check: `scripts/firewall-linux.sh`) |
+| Windows | `oper-windows` → `Oper_*_x64-setup.exe` | SmartScreen: **More info → Run anyway**. Firewall: tick **Private networks → Allow** |
+| macOS | `oper-macos` → `.dmg` | `xattr -dr com.apple.quarantine /Applications/Oper.app`, then **Allow** *Local Network* |
 
-Installer: GitHub → Actions → **Build apps** → run terbaru → Artifacts.
-Semua perangkat harus di **Wi-Fi yang sama** (bukan Wi-Fi tamu yang mengisolasi perangkat).
+Installers: GitHub → Actions → **Build apps** → latest run → Artifacts.
+All devices must be on the **same Wi-Fi** (not a guest network that isolates devices).
 
 ## Checklist
 
-Isi ✅ / ❌ untuk setiap pasangan. F = Fedora, W = Windows, M = macOS.
+Mark ✅ / ❌ for each pair. F = Fedora, W = Windows, M = macOS.
 
-| # | Uji | F↔W | F↔M | W↔M |
+| # | Test | F↔W | F↔M | W↔M |
 |---|---|---|---|---|
-| 1 | Perangkat lain muncul otomatis di Home dalam ±5 detik | | | |
-| 2 | Nama & OS benar (mis. `CJs-MacBook-Air · macOS`, tanpa `.local`) | | | |
-| 3 | Pairing: kode 6 digit sama di dua layar → Codes match di keduanya → 🔒 paired | | | |
-| 4 | Tolak pairing di satu sisi → sisi lain melihat "cancelled", tidak ada yang tersimpan | | | |
-| 5 | Chat dua arah, termasuk emoji & teks panjang | | | |
-| 6 | Code snippet (menu **+**) tampil monospace + Copy berfungsi | | | |
-| 7 | Kirim 1 file kecil (foto) → Accept → masuk folder Downloads, "verified ✓" | | | |
-| 8 | Kirim file besar (≥ 1 GB) → progres jalan → selesai | | | |
-| 9 | Kirim beberapa file sekaligus (drag & drop) | | | |
-| 10 | Nama file sama dua kali → yang kedua jadi `nama (1).ext` | | | |
-| 11 | Decline tawaran file → pengirim melihat ditolak | | | |
-| 12 | Cancel di tengah transfer → tidak ada file setengah jadi di Downloads | | | |
-| 13 | Tutup app di satu sisi → sisi lain menampilkan Offline; buka lagi → online & masih paired | | | |
-| 14 | Forget device → harus pairing ulang | | | |
+| 1 | The other device appears on Home automatically within ~5 seconds | | | |
+| 2 | Name & OS are correct (e.g. `CJs-MacBook-Air · macOS`, no `.local`) | | | |
+| 3 | Pairing: same 6-digit code on both screens → Codes match on both → 🔒 paired | | | |
+| 4 | Decline pairing on one side → the other side sees "cancelled", nothing is stored | | | |
+| 5 | Two-way chat, including emoji & long text | | | |
+| 6 | Code snippet ("+" menu) shows in monospace + Copy works | | | |
+| 7 | Send 1 small file (photo) → Accept → lands in Downloads, "verified ✓" | | | |
+| 8 | Send a large file (≥ 1 GB) → progress moves → finishes | | | |
+| 9 | Send several files at once (drag & drop) | | | |
+| 10 | Same file name twice → the second becomes `name (1).ext` | | | |
+| 11 | Decline an offer → the sender sees it was declined | | | |
+| 12 | Cancel mid-transfer → no half-written file in Downloads | | | |
+| 13 | Close the app on one side → the other shows Offline; reopen → online & still paired | | | |
+| 14 | Forget device → pairing is required again | | | |
 
-## Kalau perangkat tidak muncul
+## If a device doesn't show up
 
-1. Pastikan app terbuka di kedua perangkat dan di Wi-Fi yang sama.
-2. macOS: **System Settings → Privacy & Security → Local Network → Oper** harus aktif.
-3. Windows: **Windows Security → Firewall → Allow an app** → Oper dicentang untuk *Private*.
-   Pastikan jaringan Wi-Fi diset **Private**, bukan *Public*.
-4. Cadangan: tambah manual lewat **Add a remote device** dengan IP perangkat lain
-   (IP terlihat di pil status kanan atas Home).
+1. Make sure the app is open on both devices and they're on the same Wi-Fi.
+2. macOS: **System Settings → Privacy & Security → Local Network → Oper** must be on.
+3. Windows: **Windows Security → Firewall → Allow an app** → Oper ticked for *Private*.
+   Make sure the Wi-Fi network is set to **Private**, not *Public*.
+4. Fallback: add it manually via **Add a remote device** with the other device's IP
+   (shown in the "This device" row and the status pill on Home).
 
-Catat hasil (dan screenshot bila ❌) lalu laporkan; bug masuk ke issue/PR berikutnya.
+Write down the results (plus a screenshot for any ❌) and report them; bugs go into the next issue/PR.

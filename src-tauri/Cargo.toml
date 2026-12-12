@@ -1,7 +1,7 @@
 [package]
 name = "oper"
 version = "0.1.0"
-description = "Kirim apa aja antar perangkat — chat & file, peer-to-peer"
+description = "Send anything between your devices — chat & files, peer-to-peer"
 authors = ["CJ"]
 edition = "2024"
 license = "PolyForm-Noncommercial-1.0.0"

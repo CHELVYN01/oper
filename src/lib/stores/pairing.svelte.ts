@@ -4,15 +4,15 @@ import { EVT_PAIR, type PairEvent } from "#lib/types.ts";
 
 type Prompt = Extract<PairEvent, { type: "pair_prompt" }>;
 
-/** Status dialog pairing. Satu pairing sekaligus (backend menolak sisanya). */
+/** Pairing dialog state. One pairing at a time (the backend rejects the rest). */
 class PairingStore {
-  /** Kode yang sedang ditampilkan. */
+  /** The code currently shown. */
   prompt = $state<Prompt | null>(null);
-  /** User lokal sudah menekan "Codes match" → menunggu perangkat lain. */
+  /** The local user pressed "Codes match" → waiting for the other device. */
   confirmed = $state(false);
-  /** Sedang menghubungi perangkat (sebelum kode muncul). */
+  /** Contacting the device (before the code appears). */
   connecting = $state<string | null>(null);
-  /** Hasil terakhir untuk ditampilkan sebentar. */
+  /** The latest result, shown briefly. */
   result = $state<{ ok: boolean; text: string } | null>(null);
 
   async init(): Promise<() => void> {
@@ -34,14 +34,14 @@ class PairingStore {
     });
   }
 
-  /** Mulai pairing dari sisi ini. */
+  /** Start pairing from this side. */
   async start(peerId: string, name: string): Promise<void> {
     this.result = null;
     this.connecting = name;
     try {
       await invoke<string>("pair_device", { id: peerId });
     } catch (err) {
-      // pair_done sudah mengisi `result` bila kode sempat tampil.
+      // pair_done has already filled `result` if the code was shown.
       if (!this.result) this.result = { ok: false, text: String(err) };
     } finally {
       this.connecting = null;
