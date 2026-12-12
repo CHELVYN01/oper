@@ -20,33 +20,57 @@
       .map(([n, l]) => `${n} ${l}`)
       .join(" · "),
   );
-  /** Perangkat tepercaya pertama yang online — tujuan tombol "Send file" / "Start chat". */
-  const firstReady = $derived(online.find((p) => p.paired && p.device_id) ?? null);
+  /** Perangkat tepercaya yang online — tujuan langsung tombol "Send file" / "Start chat". */
+  const ready = $derived(online.filter((p) => p.paired && p.device_id));
   let dragging = $state(false);
-  let hint = $state<string | null>(null);
+  /** Pesan yang terlihat jelas di bawah tombol (bukan label kecil). */
+  let notice = $state<{ text: string; error?: boolean } | null>(null);
 
+  /** Tidak ada perangkat sama sekali → arahkan ke "Add a remote device". */
+  function noDevices() {
+    notice = {
+      text: "No devices found yet. Open Oper on another device on the same network, or add one by IP / tailnet name below.",
+    };
+    const input = document.getElementById("add-remote");
+    input?.scrollIntoView({ block: "center" });
+    input?.focus();
+  }
+
+  // File yang tertunda dikirim oleh ChatView begitu chat perangkat itu terbuka (juga setelah pairing).
   function open(peer: Peer) {
-    if (chat.pending.length > 0 && peer.paired && peer.online && peer.device_id) {
-      chat.sendFiles(peer.device_id, chat.pending);
-      chat.pending = [];
-    }
     devices.selectedId = peer.id;
   }
 
+  // Send file: selalu buka pemilih file dulu. Satu tujuan siap → langsung kirim;
+  // selain itu file disimpan dan user memilih perangkat dari daftar.
   async function sendFile() {
-    if (!firstReady?.device_id) {
-      hint = "Pair a device first — open it from the list on the right.";
+    notice = null;
+    let picked: string | string[] | null;
+    try {
+      picked = await openDialog({ multiple: true, directory: false, title: "Choose files to send" });
+    } catch (err) {
+      notice = { text: `Couldn't open the file picker: ${err}`, error: true };
       return;
     }
-    const picked = await openDialog({ multiple: true, directory: false, title: `Send to ${firstReady.name}` });
     if (!picked) return;
-    chat.sendFiles(firstReady.device_id, Array.isArray(picked) ? picked : [picked]);
-    devices.selectedId = firstReady.id;
+    const paths = Array.isArray(picked) ? picked : [picked];
+    if (ready.length === 1) {
+      chat.sendFiles(ready[0].device_id!, paths);
+      devices.selectedId = ready[0].id;
+      return;
+    }
+    chat.pending = paths;
+    if (online.length === 0) noDevices();
+    else if (ready.length === 0)
+      notice = { text: "Files are ready. Open a device below and pair it first — it takes one 6-digit code." };
   }
 
+  // Start chat: perangkat paired pertama → chat; belum ada yang paired → layar pairing perangkat pertama.
   function startChat() {
-    if (firstReady) devices.selectedId = firstReady.id;
-    else hint = "Pair a device first — open it from the list on the right.";
+    notice = null;
+    if (ready.length > 0) devices.selectedId = ready[0].id;
+    else if (online.length > 0) devices.selectedId = online[0].id;
+    else noDevices();
   }
 
   // Drop di Home → simpan dulu, lalu user memilih perangkat tujuan.
@@ -101,7 +125,16 @@
           >Start chat</button
         >
       </div>
-      <p class="label mt-6 text-muted wide:mt-8">{hint ?? "Drop files on this window anytime"}</p>
+      {#if notice}
+        <p
+          class="mt-6 max-w-[520px] rounded-2xl px-5 py-4 text-[15px] leading-relaxed {notice.error ? 'bg-brand text-white' : 'bg-brand-soft'}"
+          role="status"
+        >
+          {notice.text}
+        </p>
+      {:else}
+        <p class="label mt-6 text-muted wide:mt-8">Drop files on this window anytime</p>
+      {/if}
       <!-- Swoosh mengalir di bawah teks (tidak pernah menimpa), keluar dari tepi kiri. Hanya di layout lebar. -->
       <Swoosh class="pointer-events-none mt-auto hidden w-[min(560px,115%)] shrink-0 -translate-x-32 pt-12 wide:block" />
     </section>
@@ -122,7 +155,7 @@
         <div class="flex items-center gap-4 rounded-[20px] bg-brand-soft px-6 py-4">
           <p class="flex-1 text-sm">
             <span class="font-medium">{chat.pending.length} file{chat.pending.length > 1 ? "s" : ""} ready.</span>
-            Pick a paired device below to send.
+            {ready.length > 0 ? "Pick a paired device below to send." : "Pair a device below, then pick it to send."}
           </p>
           <button class="label text-brand hover:underline" onclick={() => (chat.pending = [])}>Clear</button>
         </div>

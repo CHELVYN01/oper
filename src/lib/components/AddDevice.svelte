@@ -39,6 +39,7 @@
       <label class="min-w-[220px] flex-1">
         <span class="block font-medium">Add a remote device</span>
         <input
+          id="add-remote"
           class="label mt-1 w-full bg-transparent text-ink outline-none placeholder:text-muted"
           placeholder="IP or tailnet name, e.g. laptop-b.tailnet.ts.net"
           bind:value={input}

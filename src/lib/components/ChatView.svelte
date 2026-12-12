@@ -62,6 +62,15 @@
     };
   });
 
+  // File yang dipilih/di-drop di Home sebelum ada tujuan → kirim ke perangkat ini.
+  $effect(() => {
+    if (chat.pending.length > 0 && peer.online) {
+      const paths = chat.pending;
+      chat.pending = [];
+      chat.sendFiles(deviceId, paths);
+    }
+  });
+
   $effect(() => {
     chat.markRead(deviceId);
     return () => {
