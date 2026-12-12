@@ -40,6 +40,10 @@
   only the device list scrolls. Short windows hide the footer & the "Drop files here" card.
 - `AddDevice` bar stays on one line. Checked at 720×480 … 1920×1080 (the page never scrolls).
 
+### 2026-12-12 — MIT license (branch `chore/mit-license`)
+- Relicensed to **MIT** (`LICENSE`; `LICENSE.md` removed), license fields in `package.json`, `Cargo.toml`,
+  Tauri bundle; README badge + "License" section.
+
 ### 2026-12-12 — license (branch `chore/license`)
 - **PolyForm Noncommercial 1.0.0** (`LICENSE.md`, official text + `Required Notice`), license fields in
   `package.json`, `Cargo.toml`, Tauri bundle; README "License" section.
