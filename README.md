@@ -30,8 +30,18 @@ Requirements on Fedora:
 
 ```bash
 sudo dnf install webkit2gtk4.1-devel openssl-devel libappindicator-gtk3-devel librsvg2-devel
-sudo firewall-cmd --permanent --add-service=mdns --add-port=53317/tcp && sudo firewall-cmd --reload
 ```
+
+Firewall (Linux): other devices need TCP 53317 and mDNS (UDP 5353). Fedora Workstation's
+default zone already allows them; stricter zones and Ubuntu's `ufw` don't.
+
+```bash
+scripts/firewall-linux.sh           # check only, changes nothing
+scripts/firewall-linux.sh --apply   # open (sudo) — firewalld or ufw
+scripts/firewall-linux.sh --remove  # close again
+```
+
+Windows and macOS ask for firewall permission the first time Oper opens.
 
 Checks:
 

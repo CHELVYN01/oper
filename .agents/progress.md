@@ -8,12 +8,12 @@
 
 ## Berikutnya
 
-- [ ] **Terapkan desain FigCraft "OPER 2026" ke UI (teks bahasa Inggris)** ← berikutnya (atau script firewalld)
+- [ ] **Terapkan desain FigCraft "OPER 2026" ke UI (teks bahasa Inggris)** ← berikutnya
 - [ ] Tahap 1b (lihat PLAN.md §7): folder, resume, clipboard, kode, galeri, menu "+", overlay drop
-- [ ] Script buka port `firewalld`
 
 ## Selesai
 
+- [x] Script firewall Linux (firewalld + ufw), dicek shellcheck di CI
 - [x] Kirim file tanpa batas ukuran: Accept/Decline, progress, Cancel, cek ruang disk, BLAKE3, drag & drop + 📎
 - [x] Chat real-time: sesi TLS persisten dua arah, mode kode, unread badge, riwayat di memori; perangkat ganda (LAN + manual) tampil sekali
 - [x] Pairing kode 6 digit + TLS 1.3 mutual (aws-lc-rs, X25519MLKEM768), sertifikat dipin, konfirmasi kedua user
@@ -26,6 +26,14 @@
 - [x] UI awal: sidebar perangkat + info perangkat lokal
 
 ## Log sesi
+
+### 2026-12-12 — script firewall (branch `feat/firewall-script`)
+- `scripts/firewall-linux.sh`: default cek saja; `--apply` membuat service firewalld `oper`
+  (port dari `OPER_PORT`, ganti port lama) + `mdns` di zona default; `--remove` menghapus service `oper`.
+  Dukung `ufw`. Validasi `OPER_PORT` (angka 1–65535).
+- Laptop user: zona `FedoraWorkstation` sudah membuka 1025–65535 → Oper & mDNS sudah terbuka.
+- Diuji: mode cek di laptop asli; apply/ulang/ganti port/remove dengan `firewall-cmd` tiruan (zona `public`).
+- CI: langkah `shellcheck scripts/*.sh`.
 
 ### 2026-12-12 — kirim file (branch `feat/file-transfer`)
 - `net/transfer.rs`: `sanitize_path`, `validate_offer`, `receive_offer`/`receive_files` (penerima),
