@@ -14,7 +14,9 @@
 - Tes unit di modul yang sama (`#[cfg(test)]`), terutama untuk encode/decode protokol.
 
 ## Frontend (`src`)
-- Svelte 5 runes (`$state`, `$derived`, `$props`), TypeScript.
+- Svelte 5 runes (`$state`, `$derived`, `$props`), TypeScript. SvelteKit 3.
+- Import internal pakai `#lib/...` **dengan ekstensi** (`#lib/os.ts`, `#lib/stores/devices.svelte.ts`).
+- Teks UI dalam **bahasa Inggris** (keputusan desain); komentar & docs tetap Indonesia.
 - Styling hanya Tailwind; tema gelap default (`zinc`).
 - Komponen di `src/lib/components/`, state bersama di `src/lib/stores/`.
 - Tipe yang mencerminkan struct Rust disimpan di `src/lib/types.ts` dan diselaraskan manual.

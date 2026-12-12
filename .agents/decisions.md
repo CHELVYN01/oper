@@ -19,4 +19,5 @@ Format: tanggal · keputusan · alasan. Jangan dibuka ulang tanpa persetujuan us
 | 2026-12-12 | Gaya: editorial/Swiss + bento, tanpa animasi; merah `#FF3030`, URW Gothic → Jost di app | Dipilih user |
 | 2026-12-12 | Repo publik `CHELVYN01/oper`, `main` hanya via PR & hanya pemilik yang merge | Permintaan user |
 | 2026-12-12 | Pentest otomatis di CI (`tests/pentest.rs` + audit + gitleaks + CodeQL) | Permintaan user |
-| 2026-12-12 | SvelteKit 3 (config di `vite.config.js`, `$lib` via alias) | Advisory high di Kit 2 |
+| 2026-12-12 | SvelteKit 3 (config di `vite.config.js`, `#lib` subpath imports, tsconfig extends `$app/tsconfig`) | Advisory high di Kit 2 |
+| 2026-12-12 | Perangkat manual disimpan di `manual_peers.json` (alamat saja) | Tidak perlu ketik ulang; bukan data chat, jadi tidak melanggar "tanpa penyimpanan" |

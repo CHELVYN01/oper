@@ -8,8 +8,7 @@
 
 ## Berikutnya
 
-- [ ] **Tambah perangkat manual** (IP / MagicDNS Tailscale)
-- [ ] Listener TCP di port 53317 + handshake `hello`
+- [ ] **Listener TCP di port 53317** + handshake `hello` ← berikutnya + handshake `hello`
 - [ ] Pairing kode 6 digit + TLS
 - [ ] Chat real-time
 - [ ] Kirim file + kartu Accept/Decline + progress — streaming tanpa batas ukuran
@@ -20,6 +19,7 @@
 
 ## Selesai
 
+- [x] Tambah perangkat manual (IP, `host:port`, `[v6]:port`, MagicDNS) + cek status online tiap 10 dtk
 - [x] Discovery mDNS: advertise + browse `_oper._tcp.local.`, event `devices://updated`, sidebar perangkat
 - [x] Setup project Tauri 2 + SvelteKit + Tailwind v4
 - [x] Kerangka modul Rust (`device`, `error`, `net::{discovery, protocol}`)
@@ -27,6 +27,20 @@
 - [x] UI awal: sidebar perangkat + info perangkat lokal
 
 ## Log sesi
+
+### 2026-12-12 — tambah perangkat manual (branch `feat/manual-devices`)
+- `net/manual.rs`: `Target::parse` (validasi ketat), `via()` deteksi Tailscale (100.64.0.0/10,
+  fd7a:115c:a1e0::/48, `*.ts.net`), `probe()` resolve + TCP connect (timeout 3 dtk),
+  `ManualPeers` disimpan di `<app_data_dir>/manual_peers.json` (maks 64, entri tak valid dibuang).
+- `Peer` kini punya `via: Via` (lan/manual/tailscale) dan `online: bool`.
+- `lib.rs`: command `add_device`, `remove_device`; loop cek status paralel tiap 10 dtk;
+  event `devices://updated` berisi LAN + manual.
+- UI: `AddDevice.svelte` (form + error), status online/offline, tombol hapus; teks UI → Inggris.
+- Pentest: 3 tes input manual (URL/injeksi/path, host kepanjangan, spoofing unicode).
+- `fake_peer` membuka TCP 53399 → uji manual `127.0.0.1:53399`.
+- Migrasi SvelteKit 3 dirapikan: `#lib` subpath imports (dengan ekstensi `.ts`), `tsconfig` extends
+  `$app/tsconfig`. Ini memperbaiki CI di `main` yang gagal karena `.svelte-kit/tsconfig.json` tidak ada lagi.
+- Catatan: status "online" = port bisa dijangkau. Selama listener belum ada, perangkat Oper asli tampil offline.
 
 ### 2026-12-12 — GitHub publik + pentest
 - Repo publik `CHELVYN01/oper`; `main` dilindungi ruleset (hanya lewat PR, hanya pemilik yang bisa merge).

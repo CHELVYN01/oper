@@ -128,7 +128,7 @@ yang dibundel (mis. Jost) agar sama di Windows/Android.
 ### Tahap 1 — MVP Desktop (Fedora)
 - [x] Setup project Tauri 2 + Svelte + Tailwind
 - [x] Discovery mDNS di LAN, daftar perangkat online
-- [ ] Tambah perangkat manual (IP / nama MagicDNS Tailscale)
+- [x] Tambah perangkat manual (IP / nama MagicDNS Tailscale)
 - [ ] Pairing kode 6 digit + koneksi TLS
 - [ ] Chat real-time
 - [ ] Kirim file (drag-drop + tombol +) dengan kartu Accept/Decline
