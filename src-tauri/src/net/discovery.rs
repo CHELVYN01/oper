@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::device::DeviceInfo;
 use crate::error::OperError;
+use crate::net::sanitize::clean;
 
 pub const SERVICE_TYPE: &str = "_oper._tcp.local.";
 
@@ -78,23 +79,6 @@ impl Peer {
             id,
         })
     }
-}
-
-/// Buang karakter kontrol & format (mis. bidi override), rapikan spasi, potong ke `max`
-/// karakter. `None` bila hasilnya kosong.
-fn clean(value: Option<&str>, max: usize) -> Option<String> {
-    let s: String = value?
-        .chars()
-        .filter(|c| !c.is_control() && !is_bidi_control(*c))
-        .take(max)
-        .collect::<String>()
-        .trim()
-        .to_string();
-    (!s.is_empty()).then_some(s)
-}
-
-fn is_bidi_control(c: char) -> bool {
-    matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 type PeerMap = Arc<Mutex<HashMap<String, Peer>>>;

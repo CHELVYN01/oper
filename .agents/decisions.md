@@ -20,4 +20,6 @@ Format: tanggal · keputusan · alasan. Jangan dibuka ulang tanpa persetujuan us
 | 2026-12-12 | Repo publik `CHELVYN01/oper`, `main` hanya via PR & hanya pemilik yang merge | Permintaan user |
 | 2026-12-12 | Pentest otomatis di CI (`tests/pentest.rs` + audit + gitleaks + CodeQL) | Permintaan user |
 | 2026-12-12 | SvelteKit 3 (config di `vite.config.js`, `#lib` subpath imports, tsconfig extends `$app/tsconfig`) | Advisory high di Kit 2 |
+| 2026-12-12 | Frame `[u32 len][u8 kind][payload]`, maks 4 MiB; kompatibilitas lewat `hello.proto` | Batas sebelum alokasi (anti-DoS); data file tanpa base64 |
+| 2026-12-12 | Handshake timeout 5 dtk, maks 64 koneksi, `hello` wajib pertama | Anti-slowloris / flood / lompat handshake |
 | 2026-12-12 | Perangkat manual disimpan di `manual_peers.json` (alamat saja) | Tidak perlu ketik ulang; bukan data chat, jadi tidak melanggar "tanpa penyimpanan" |

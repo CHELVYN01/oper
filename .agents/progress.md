@@ -8,8 +8,7 @@
 
 ## Berikutnya
 
-- [ ] **Listener TCP di port 53317** + handshake `hello` ← berikutnya + handshake `hello`
-- [ ] Pairing kode 6 digit + TLS
+- [ ] **Pairing kode 6 digit + TLS** ← berikutnya
 - [ ] Chat real-time
 - [ ] Kirim file + kartu Accept/Decline + progress — streaming tanpa batas ukuran
 - [ ] Verifikasi BLAKE3 per file, Cancel, cek ruang disk
@@ -19,6 +18,7 @@
 
 ## Selesai
 
+- [x] Listener TCP 53317 + framing `[len][kind][payload]` (maks 4 MiB) + handshake `hello` (proto, timeout 5 dtk, maks 64 koneksi)
 - [x] Tambah perangkat manual (IP, `host:port`, `[v6]:port`, MagicDNS) + cek status online tiap 10 dtk
 - [x] Discovery mDNS: advertise + browse `_oper._tcp.local.`, event `devices://updated`, sidebar perangkat
 - [x] Setup project Tauri 2 + SvelteKit + Tailwind v4
@@ -27,6 +27,18 @@
 - [x] UI awal: sidebar perangkat + info perangkat lokal
 
 ## Log sesi
+
+### 2026-12-12 — listener + handshake `hello` (branch `feat/listener-hello`, di atas #6)
+- `net/frame.rs`: framing biner, panjang dicek sebelum alokasi, `kind` divalidasi.
+- `net/session.rs`: `serve()` (Semaphore 64, timeout 5 dtk), `accept_handshake`/`connect_handshake`,
+  `validate_hello` (proto, self-connection, sanitasi), `hello()` untuk klien.
+- `net/sanitize.rs`: `clean()` dipindah dari discovery, dipakai mDNS & `hello`.
+- `Message::Hello` + field `proto`; `PROTOCOL_VERSION = 1`.
+- Perangkat manual: online = handshake berhasil; nama/OS/versi diisi dari `hello`.
+- App membuka port 53317 saat start (`spawn_listener`); gagal bind hanya dicatat.
+- `fake_peer` kini menjalankan listener Oper sungguhan di 53399.
+- Pentest +8 tes socket asli (total 19), dijalankan 8× tanpa flaky. Uji manual ke app asli:
+  klien Python dapat `hello`, prefix 4 GB ditolak & tercatat di log.
 
 ### 2026-12-12 — tambah perangkat manual (branch `feat/manual-devices`)
 - `net/manual.rs`: `Target::parse` (validasi ketat), `via()` deteksi Tailscale (100.64.0.0/10,

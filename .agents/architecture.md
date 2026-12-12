@@ -22,7 +22,10 @@
 | Perangkat | `src-tauri/src/device.rs` | Identitas lokal, port default |
 | Discovery | `src-tauri/src/net/discovery.rs` | mDNS advertise/browse; peer manual |
 | Protokol | `src-tauri/src/net/protocol.rs` | Enum `Message` (serde, tag `type`) |
-| Transfer | `src-tauri/src/net/` (menyusul) | Listener, koneksi, stream file per chunk (tanpa batas), resume, checksum |
+| Frame | `src-tauri/src/net/frame.rs` | `[len][kind][payload]`, maks 4 MiB |
+| Sesi | `src-tauri/src/net/session.rs` | Listener 53317, handshake `hello`, batas koneksi & waktu |
+| Sanitasi | `src-tauri/src/net/sanitize.rs` | Bersihkan teks dari jaringan |
+| Transfer | `src-tauri/src/net/` (menyusul) | Stream file per chunk (tanpa batas), resume, checksum |
 
 ## Komunikasi UI ↔ Rust
 
@@ -46,7 +49,8 @@
 
 - `net/manual.rs`. Disimpan di `<app_data_dir>/manual_peers.json` (hanya alamat).
 - id `manual:<host>:<port>`; `via` = `tailscale` bila 100.64.0.0/10, fd7a:115c:a1e0::/48, atau `*.ts.net`.
-- Status: loop tiap 10 dtk, resolve + TCP connect ke port (timeout 3 dtk).
+- Status: loop tiap 10 dtk, resolve + handshake `hello` (timeout 3 dtk). Online = lawannya app Oper;
+  nama/OS/versi diambil dari `hello`.
 
 ## Alur kirim file (rencana)
 

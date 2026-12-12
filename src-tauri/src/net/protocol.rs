@@ -4,6 +4,10 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+/// Versi protokol. Naikkan bila format pesan berubah tidak kompatibel;
+/// perangkat dengan `proto` berbeda ditolak saat handshake.
+pub const PROTOCOL_VERSION: u32 = 1;
+
 /// Ukuran chunk data file. File dialirkan per chunk → tanpa batas ukuran.
 pub const CHUNK_SIZE: usize = 1024 * 1024;
 
@@ -11,6 +15,7 @@ pub const CHUNK_SIZE: usize = 1024 * 1024;
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Message {
     Hello {
+        proto: u32,
         id: Uuid,
         name: String,
         os: String,

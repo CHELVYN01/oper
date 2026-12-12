@@ -3,7 +3,8 @@
 //!   cargo run --example fake_peer -- "Laptop-Palsu"
 //!
 //! Muncul di sidebar Oper; tekan Enter untuk pamit. Juga mencetak perangkat yang ia lihat.
-//! Port 53399 dibuka (TCP), jadi bisa juga diuji sebagai perangkat manual: `127.0.0.1:53399`.
+//! Juga menjalankan listener Oper sungguhan di port 53399, jadi bisa diuji sebagai
+//! perangkat manual: `127.0.0.1:53399` → tampil online dengan nama perangkat palsu ini.
 
 use oper_lib::device::{DeviceInfo, load_or_create_id};
 use oper_lib::net::discovery::Discovery;
