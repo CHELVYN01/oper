@@ -11,7 +11,7 @@
 - [x] Apply the FigCraft "OPER 2026" design to the UI (English text)
 - [x] Linux firewall script
 - [x] Stage 2: cross-OS testing (maintainer, with `docs/testing/cross-os.md`)
-- [ ] **Stage 1b (see PLAN.md §7)** ← next: ~~folders~~, ~~clipboard~~ (done), resume + speed/ETA, gallery
+- [ ] **Stage 1b (see PLAN.md §7)** ← next: ~~folders~~, ~~clipboard~~, ~~resume + speed/ETA~~ (done), gallery
 
 ## Done
 
@@ -28,6 +28,19 @@
 - [x] First UI: device sidebar + local device info
 
 ## Session log
+
+### 2026-12-12 — resume, pause & speed/ETA (branch `feat/resume`)
+- `transfer.rs` reworked: connections are boxed (`Conn`), frames are read on their own task (`Reader`),
+  the receiver's state (`RecvState`: open `.part` files + hashers, saved entries) outlives a connection.
+- Dropped connection → `TransferPaused{by: network}`; the sender reconnects with back-off and sends
+  `transfer_resume`; `session.rs` routes it to `Node::resume_incoming` (same device, accepted transfer only);
+  the receiver answers with offsets + `finished` (new field, `#[serde(default)]`); the sender validates it
+  (`check_resume`) and re-hashes the already-sent part of the file.
+- Pause/Resume from either side (`Node::set_paused`, command `pause_transfer`), heartbeats while paused,
+  `ListenerConfig::{resume_window, idle_timeout}` (10 min / 30 s).
+- UI: Pause/Resume button, "Paused by …" / "Connection lost · reconnecting…", speed & time left (EMA).
+- Tests: 6 new unit tests (drop + resume through a flaky proxy, give up when the network stays down,
+  pause before/after Accept, long pause with heartbeats, resume-point validation); 5 new pentests (44 total).
 
 ### 2026-12-12 — paste clipboard (branch `feat/clipboard`)
 - `clipboard.rs`: read image → PNG (`png` crate, size-checked), long text → `.txt`, in `<cache>/clipboard`

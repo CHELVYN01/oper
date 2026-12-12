@@ -29,7 +29,7 @@
 | TLS | `src-tauri/src/net/tls.rs` | rustls config (mutual TLS 1.3) |
 | Trust | `src-tauri/src/net/trust.rs` | `trusted_peers.json` + pairing code |
 | Sanitize | `src-tauri/src/net/sanitize.rs` | Cleans text from the network |
-| Transfer | `src-tauri/src/net/transfer.rs` | Offer/Accept, chunked streaming (no size limit), BLAKE3, cancel; resume comes later |
+| Transfer | `src-tauri/src/net/transfer.rs` | Offer/Accept, chunked streaming (no size limit), BLAKE3, cancel, pause/resume, reconnect & resume after a dropped connection (10 min window) |
 
 ## UI ↔ Rust communication
 

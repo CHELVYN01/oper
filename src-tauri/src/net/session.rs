@@ -36,7 +36,7 @@ use crate::net::identity::Identity;
 use crate::net::protocol::{ChatFormat, Message, OfferKind, PROTOCOL_VERSION};
 use crate::net::sanitize::clean;
 use crate::net::tls::{self, SERVER_NAME, peer_fingerprint};
-use crate::net::transfer::{OfferFile, TransferCtl};
+use crate::net::transfer::{OfferFile, PausedBy, TransferCtl};
 use crate::net::trust::{TrustStatus, TrustStore, Trusted, pairing_code};
 
 /// Maximum length of one chat message (characters). Longer → send it as a file.
@@ -55,6 +55,10 @@ pub struct ListenerConfig {
     pub pair_timeout: Duration,
     /// Maximum time for the user to Accept/Decline a file offer.
     pub offer_timeout: Duration,
+    /// How long a dropped transfer may take to reconnect before it fails.
+    pub resume_window: Duration,
+    /// A running transfer with no data for this long counts as a dropped connection.
+    pub idle_timeout: Duration,
 }
 
 impl Default for ListenerConfig {
@@ -64,6 +68,8 @@ impl Default for ListenerConfig {
             max_connections: 64,
             pair_timeout: Duration::from_secs(60),
             offer_timeout: Duration::from_secs(300),
+            resume_window: Duration::from_secs(600),
+            idle_timeout: Duration::from_secs(30),
         }
     }
 }
@@ -164,6 +170,11 @@ pub enum NodeEvent {
         done: u64,
         total: u64,
     },
+    /// A transfer stopped for now: paused by `by`, or (`network`) the connection dropped and
+    /// it's reconnecting.
+    TransferPaused { transfer: String, by: PausedBy },
+    /// The pause by `by` is over (for `network`: reconnected and resuming).
+    TransferResumed { transfer: String, by: PausedBy },
     /// Finished: succeeded, declined, cancelled, or failed. `saved` = file path on the receiver.
     TransferDone {
         transfer: String,
@@ -634,6 +645,10 @@ impl Node {
                     }) => {
                         self.receive_offer(tls, &v.remote, transfer, kind, entries, total)
                             .await
+                    }
+                    // A sender reconnecting to continue a transfer.
+                    Frame::Control(Message::TransferResume { transfer, .. }) => {
+                        self.resume_incoming(tls, &v.remote, transfer).await
                     }
                     first => {
                         let (_tx, task) = self.start_session(tls, v.remote, Some(first));

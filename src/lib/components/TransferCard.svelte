@@ -1,7 +1,7 @@
 <script lang="ts">
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { chat } from "#lib/stores/chat.svelte.ts";
-  import { fileTag, formatBytes } from "#lib/format.ts";
+  import { fileTag, formatBytes, formatEta } from "#lib/format.ts";
   import type { Transfer } from "#lib/types.ts";
 
   let { t, peerName }: { t: Transfer; peerName: string } = $props();
@@ -16,14 +16,26 @@
   const tag = $derived(folder ? "DIR" : single ? fileTag(t.files[0].name) : `×${t.files.length}`);
   /** Inside a folder offer, list paths without the folder's own name. */
   const shown = (name: string) => (folder ? name.slice(root.length + 1) : name);
+  const pausedHere = $derived(t.paused.includes("me"));
+  const live = $derived(t.status === "waiting" || t.status === "running");
+  const hold = $derived.by(() => {
+    if (t.paused.includes("network")) return "Connection lost · reconnecting…";
+    if (pausedHere) return "Paused";
+    if (t.paused.includes("peer")) return `Paused by ${peerName}`;
+    return null;
+  });
   const status = $derived.by(() => {
+    if (live && hold) return t.status === "running" ? `${hold} · ${pct}%` : hold;
     switch (t.status) {
       case "offered":
         return "Incoming · awaiting approval";
       case "waiting":
         return `Waiting for ${peerName} to accept`;
-      case "running":
-        return `${pct}% · ${formatBytes(t.done)} of ${formatBytes(t.total)}`;
+      case "running": {
+        const base = `${pct}% · ${formatBytes(t.done)} of ${formatBytes(t.total)}`;
+        if (t.speed < 1) return base;
+        return `${base} · ${formatBytes(t.speed)}/s · ${formatEta((t.total - t.done) / t.speed)} left`;
+      }
       case "done":
         if (folder) return t.incoming ? "Saved to Downloads · structure kept ✓" : "Sent · structure kept ✓";
         return t.incoming ? "Saved to Downloads · verified ✓" : "Sent · verified ✓";
@@ -80,11 +92,17 @@
     </div>
     {#if t.status === "running" || t.status === "done" || t.status === "waiting"}
       <div class="mt-4 h-1 overflow-hidden rounded-full bg-line">
-        <div class="h-full rounded-full bg-brand" style="width: {t.status === 'waiting' ? 0 : pct}%"></div>
+        <div
+          class="h-full rounded-full transition-colors {live && hold ? 'bg-muted' : 'bg-brand'}"
+          style="width: {t.status === 'waiting' ? 0 : pct}%"
+        ></div>
       </div>
     {/if}
-    {#if t.status === "waiting" || t.status === "running"}
-      <div class="mt-3 flex justify-end">
+    {#if live}
+      <div class="mt-3 flex justify-end gap-5">
+        <button class="label text-ink hover:underline" onclick={() => chat.pauseTransfer(t.id, !pausedHere)}
+          >{pausedHere ? "Resume" : "Pause"}</button
+        >
         <button class="label text-brand hover:underline" onclick={() => chat.cancelTransfer(t.id)}>Cancel</button>
       </div>
     {:else if t.status === "done" && t.incoming && t.saved.length > 0}

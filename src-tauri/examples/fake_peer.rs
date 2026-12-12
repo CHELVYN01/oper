@@ -106,6 +106,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     println!(">> Transfer failed: {}", reason.unwrap_or_default());
                 }
             }
+            NodeEvent::TransferPaused { by, .. } => println!(">> Transfer paused ({by:?})"),
+            NodeEvent::TransferResumed { by, .. } => println!(">> Transfer resumed ({by:?})"),
             NodeEvent::TransferOutgoing { .. } | NodeEvent::TransferProgress { .. } => {}
             // Echo bot: answer every chat over the same session.
             NodeEvent::Chat {

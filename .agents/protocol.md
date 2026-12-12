@@ -21,8 +21,8 @@ Source of truth in code: `src-tauri/src/net/protocol.rs`. **Update both together
 | `file_reject` | `transfer`, `reason` | receiver → sender | `declined` \| `no_space` |
 | `file_chunk` | `transfer`, `index`, `offset` + binary data | sender → receiver | |
 | `file_done` | `transfer`, `index`, `blake3` | sender → receiver | Hex hash per entry |
-| `transfer_pause` | `transfer` | both | |
-| `transfer_resume` | `transfer`, `resume_from[]` | both | Also used after a connection recovers |
+| `transfer_pause` | `transfer` | both | Repeated every 15 s while paused (heartbeat) |
+| `transfer_resume` | `transfer`, `resume_from[]`, `finished[]` | both | In-band: lifts a pause (empty lists). First message of a new connection: "continue this transfer"; the receiver answers with its offsets & saved indexes |
 | `transfer_cancel` | `transfer` | both | The receiver deletes its `.part` files |
 | `transfer_complete` | `transfer` | receiver → sender | All files saved & BLAKE3 matches |
 
@@ -77,13 +77,28 @@ offer as `files`.
 8. All done → `transfer_complete`. Failure / cancel → `transfer_cancel`, `.part` files deleted.
    The sender reports success only after `transfer_complete` (max 60 s).
 
-Not yet: resume (Stage 1b) — a dropped connection = failure, send again from the start.
+## Pause & resume
 
-## Resume (Stage 1b, not implemented yet)
+- Either side can pause: it sends `transfer_pause`, the sender stops between chunks (at most a few
+  chunks already in flight still arrive). Resume = `transfer_resume` with empty lists. The UI shows
+  who paused (`TransferPaused{by: me|peer|network}` / `TransferResumed`).
+- While paused, the pausing side repeats `transfer_pause` every `idle_timeout / 2` (heartbeat).
+  A side that hears nothing — no data, no heartbeat — for `idle_timeout` (30 s) treats the connection
+  as dropped. Writes also give up after 30 s.
 
-1. Connection drops → both sides mark the transfer `paused` (not failed). `.part` files are kept.
-2. When reconnected, the receiver sends `transfer_resume` with each entry's `.part` size.
-3. The sender continues from that offset. BLAKE3 is recomputed over the whole file at the end.
+## Resume after a dropped connection
+
+1. Connection drops (closed, I/O error, or 30 s of silence) → both sides emit
+   `TransferPaused{by: network}`. The receiver keeps its open `.part` files and hashers in memory.
+2. The **sender** reconnects (1 s, 2 s, 4 s … up to every 10 s) to any known address and sends
+   `transfer_resume{transfer}` as the first message after `hello`.
+3. The listener hands the connection to the waiting transfer only if it is **incoming, already
+   accepted, and from the same device** that offered it. Otherwise → `transfer_cancel` + close.
+4. The receiver answers `transfer_resume{resume_from: bytes per entry, finished: saved indexes}`.
+   The sender checks it (one offset per entry, none past the size, indexes valid and unique) and
+   continues from there, re-reading the file's first `offset` bytes so BLAKE3 still covers the whole file.
+5. Nobody back within `resume_window` (10 min) → the transfer fails, `.part` files are deleted.
+   Resume works only while both apps keep running (state is memory only).
 
 ## Examples
 

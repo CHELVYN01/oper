@@ -67,6 +67,9 @@ class ChatStore {
         status: incoming ? "offered" : "waiting",
         reason: null,
         saved: [],
+        paused: [],
+        speed: 0,
+        sample: { at: 0, done: 0 },
       };
       this.push(ev.peer_id, {
         key: nextKey++,
@@ -84,8 +87,22 @@ class ChatStore {
     const t = this.transfers[ev.transfer];
     if (!t) return;
     if (ev.type === "transfer_progress") {
+      const now = performance.now();
+      const dt = (now - t.sample.at) / 1000;
+      if (t.sample.at > 0 && dt > 0 && ev.done >= t.sample.done) {
+        const rate = (ev.done - t.sample.done) / dt;
+        // Smooth it so the number doesn't jump around every 200 ms.
+        t.speed = t.speed > 0 ? t.speed * 0.8 + rate * 0.2 : rate;
+      }
+      t.sample = { at: now, done: ev.done };
       t.done = ev.done;
       t.status = "running";
+    } else if (ev.type === "transfer_paused" || ev.type === "transfer_resumed") {
+      t.paused = t.paused.filter((b) => b !== ev.by);
+      if (ev.type === "transfer_paused") t.paused.push(ev.by);
+      // After a pause or a reconnect, measure the speed from scratch.
+      t.speed = 0;
+      t.sample = { at: 0, done: t.done };
     } else {
       t.status = ev.ok ? "done" : "failed";
       t.reason = ev.reason;
@@ -135,6 +152,10 @@ class ChatStore {
     const t = this.transfers[id];
     if (t && accept) t.status = "running";
     await invoke<boolean>("respond_offer", { transfer: id, accept });
+  }
+
+  async pauseTransfer(id: string, paused: boolean): Promise<void> {
+    await invoke<boolean>("pause_transfer", { transfer: id, paused });
   }
 
   async cancelTransfer(id: string): Promise<void> {

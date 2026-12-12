@@ -22,7 +22,8 @@ pub const EVT_DEVICES_UPDATED: &str = "devices://updated";
 pub const EVT_PAIR: &str = "pair://event";
 /// Incoming chat. Payload: `NodeEvent::Chat`.
 pub const EVT_CHAT: &str = "chat://message";
-/// File transfers. Payload: `NodeEvent::{FileOffer, TransferOutgoing, TransferProgress, TransferDone}`.
+/// File transfers. Payload: `NodeEvent::{FileOffer, TransferOutgoing, TransferProgress,
+/// TransferPaused, TransferResumed, TransferDone}`.
 pub const EVT_TRANSFER: &str = "transfer://event";
 
 struct AppState {
@@ -326,6 +327,12 @@ fn cancel_transfer(state: tauri::State<'_, AppState>, transfer: String) -> bool 
     state.node.cancel_transfer(&transfer)
 }
 
+/// Pause (`true`) or resume (`false`) a transfer from this side.
+#[tauri::command]
+fn pause_transfer(state: tauri::State<'_, AppState>, transfer: String, paused: bool) -> bool {
+    state.node.set_paused(&transfer, paused)
+}
+
 /// The user's answer to a pairing prompt (codes match → `true`).
 #[tauri::command]
 fn pair_respond(state: tauri::State<'_, AppState>, peer_id: String, accept: bool) -> bool {
@@ -378,6 +385,8 @@ pub fn run() {
                     t @ (NodeEvent::FileOffer { .. }
                     | NodeEvent::TransferOutgoing { .. }
                     | NodeEvent::TransferProgress { .. }
+                    | NodeEvent::TransferPaused { .. }
+                    | NodeEvent::TransferResumed { .. }
                     | NodeEvent::TransferDone { .. }) => {
                         let _ = handle.emit(EVT_TRANSFER, t);
                     }
@@ -416,7 +425,8 @@ pub fn run() {
             text_to_file,
             send_clipboard,
             respond_offer,
-            cancel_transfer
+            cancel_transfer,
+            pause_transfer
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Oper")

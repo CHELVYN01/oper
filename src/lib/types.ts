@@ -48,7 +48,12 @@ export type TransferEvent =
   | { type: "file_offer"; transfer: string; peer_id: string; name: string; kind: OfferKind; files: OfferFile[]; total: number }
   | { type: "transfer_outgoing"; transfer: string; peer_id: string; kind: OfferKind; files: OfferFile[]; total: number }
   | { type: "transfer_progress"; transfer: string; done: number; total: number }
+  | { type: "transfer_paused"; transfer: string; by: PausedBy }
+  | { type: "transfer_resumed"; transfer: string; by: PausedBy }
   | { type: "transfer_done"; transfer: string; ok: boolean; reason: string | null; saved: string[] };
+
+/** Who paused a transfer; `network` = the connection dropped and it's reconnecting. */
+export type PausedBy = "me" | "peer" | "network";
 
 /** State of one transfer in the UI (memory only). */
 export type Transfer = {
@@ -64,6 +69,12 @@ export type Transfer = {
   reason: string | null;
   /** Receiver: top-level items saved (files, or the folder they were put in). */
   saved: string[];
+  /** Who is holding the transfer right now (empty = moving). */
+  paused: PausedBy[];
+  /** Smoothed speed in bytes/s (0 = unknown). */
+  speed: number;
+  /** Last progress sample for the speed (`at` 0 = start fresh). */
+  sample: { at: number; done: number };
 };
 
 /** `net::session::NodeEvent::Chat` */

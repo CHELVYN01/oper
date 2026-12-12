@@ -143,7 +143,7 @@ bundled font (Jost) so it looks the same on Windows/Android. Logo: the "Swoosh" 
 
 ### Stage 1b — Send Anything
 - [x] Send whole folders (relative paths + sanitizing)
-- [ ] Resume interrupted transfers (`resume_from`) + Pause/Resume
+- [x] Resume interrupted transfers (`resume_from`) + Pause/Resume, speed & time left
 - [x] Paste clipboard (text → chat, image → file)
 - [x] Code snippets (`format: code`) with a Copy button
 - [ ] Photo/video gallery card with thumbnails
