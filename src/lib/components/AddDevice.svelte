@@ -44,10 +44,10 @@
 </script>
 
 {#if variant === "bar"}
-  <form class="rounded-[20px] border border-line bg-white px-5 py-4 md:px-6" onsubmit={submit}>
-    <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
+  <form class="rounded-[20px] border border-line bg-white px-5 py-[clamp(10px,1.8vh,16px)] md:px-6" onsubmit={submit}>
+    <div class="flex items-center gap-3 md:gap-5">
       <span class="text-2xl leading-none font-light">+</span>
-      <label class="min-w-[220px] flex-1">
+      <label class="min-w-0 flex-1">
         <span class="block font-medium">Add a remote device</span>
         <input
           id="add-remote"
@@ -61,16 +61,16 @@
       </label>
       <button
         type="submit"
-        class="rounded-full border border-ink px-8 py-2.5 font-medium whitespace-nowrap transition hover:bg-ink hover:text-white disabled:opacity-40"
+        class="shrink-0 rounded-full border border-ink px-5 py-2 font-medium whitespace-nowrap md:px-7 transition hover:bg-ink hover:text-white disabled:opacity-40"
         disabled={busy || !input.trim()}>{busy ? "Checking…" : "Connect"}</button
       >
     </div>
     {#if error}<p class="mt-2 pl-10 text-sm text-brand" role="alert">{error}</p>{/if}
     {#if ownAddress}
-      <p class="label mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-3 pl-10 text-muted">
+      <p class="label mt-[clamp(8px,1.5vh,12px)] flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-[clamp(8px,1.5vh,12px)] pl-10 text-muted">
         This device: <span class="text-ink select-all">{ownAddress}</span>
         <button type="button" class="text-brand hover:underline" onclick={copyOwn}>{copied ? "Copied" : "Copy"}</button>
-        <span>— enter it on the other device</span>
+        <span class="[@media(max-height:720px)]:hidden">— enter it on the other device</span>
       </p>
     {/if}
   </form>
