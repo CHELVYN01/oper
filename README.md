@@ -21,8 +21,20 @@ Tauri 2 · Rust (`tokio`, `mdns-sd`) · SvelteKit + Tailwind v4
 
 ## Install
 
-Installers are built by GitHub Actions (**Actions → Build apps → Run workflow**, or any `v*` tag).
-Download them from the run's **Artifacts**: `oper-macos` (.dmg), `oper-windows` (.exe/.msi), `oper-linux` (.rpm/.deb/.AppImage).
+Download the latest installer from **[Releases](https://github.com/CHELVYN01/oper/releases)**:
+
+| Platform | File |
+|---|---|
+| Windows | `Oper_<version>_x64-setup.exe` or `.msi` |
+| macOS (Apple Silicon + Intel) | `Oper_<version>_universal.dmg` |
+| Fedora / RHEL | `Oper-<version>-1.x86_64.rpm` |
+| Ubuntu / Debian | `Oper_<version>_amd64.deb` |
+| Any Linux | `Oper_<version>_amd64.AppImage` |
+
+Each release includes `SHA256SUMS.txt` (`sha256sum -c SHA256SUMS.txt --ignore-missing`).
+
+Releases are published by GitHub Actions when a `v*` tag is pushed (**Build apps** workflow).
+Untagged builds (**Actions → Build apps → Run workflow**) are under the run's **Artifacts**.
 
 ### macOS
 
