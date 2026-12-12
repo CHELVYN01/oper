@@ -61,9 +61,14 @@ pub enum Message {
     TransferPause {
         transfer: Uuid,
     },
+    /// Sender → receiver (in-band): "I'm going on". As the first message of a new connection:
+    /// "continue this transfer". Receiver → sender: where to continue (`resume_from` per entry,
+    /// `finished` = indexes already saved). Empty lists when only lifting a pause.
     TransferResume {
         transfer: Uuid,
         resume_from: Vec<u64>,
+        #[serde(default)]
+        finished: Vec<u32>,
     },
     TransferCancel {
         transfer: Uuid,

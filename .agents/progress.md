@@ -11,7 +11,7 @@
 - [x] Apply the FigCraft "OPER 2026" design to the UI (English text)
 - [x] Linux firewall script
 - [x] Stage 2: cross-OS testing (maintainer, with `docs/testing/cross-os.md`)
-- [ ] **Stage 1b (see PLAN.md §7)** ← next: folders, resume, clipboard, gallery; speed/ETA in progress
+- [ ] **Stage 1b (see PLAN.md §7)** ← next: ~~folders~~, ~~clipboard~~, ~~resume + speed/ETA~~, ~~gallery~~ (done)
 
 ## Done
 
@@ -28,6 +28,51 @@
 - [x] First UI: device sidebar + local device info
 
 ## Session log
+
+### 2026-12-12 — photo & video gallery (branch `feat/gallery`)
+- `kind: media` detected when every pick is a loose photo/video (`transfer::media_type`); the receiver re-checks it.
+- `TransferOutgoing` gained `local` (sender's files, media only). Thumbnails load via Tauri's asset
+  protocol (`protocol-asset` feature) with an **empty scope**; `lib.rs::allow_thumbnails` opens it per photo
+  (sent as media, or just saved). Videos: ▶ tile. Click a tile → show in folder.
+- UI: `Gallery.svelte` (big tile + 4 small, "+N"), `media.ts`, "Photo & video" item in the "+" menu.
+- Tests: `media_types`, `photos_are_sent_as_media`, pentest `spoofed_media_kind_is_shown_as_files` (45 total).
+
+### 2026-12-12 — resume, pause & speed/ETA (branch `feat/resume`)
+- `transfer.rs` reworked: connections are boxed (`Conn`), frames are read on their own task (`Reader`),
+  the receiver's state (`RecvState`: open `.part` files + hashers, saved entries) outlives a connection.
+- Dropped connection → `TransferPaused{by: network}`; the sender reconnects with back-off and sends
+  `transfer_resume`; `session.rs` routes it to `Node::resume_incoming` (same device, accepted transfer only);
+  the receiver answers with offsets + `finished` (new field, `#[serde(default)]`); the sender validates it
+  (`check_resume`) and re-hashes the already-sent part of the file.
+- Pause/Resume from either side (`Node::set_paused`, command `pause_transfer`), heartbeats while paused,
+  `ListenerConfig::{resume_window, idle_timeout}` (10 min / 30 s).
+- UI: Pause/Resume button, "Paused by …" / "Connection lost · reconnecting…", speed & time left (EMA).
+- Tests: 6 new unit tests (drop + resume through a flaky proxy, give up when the network stays down,
+  pause before/after Accept, long pause with heartbeats, resume-point validation); 5 new pentests (44 total).
+
+### 2026-12-12 — paste clipboard (branch `feat/clipboard`)
+- `clipboard.rs`: read image → PNG (`png` crate, size-checked), long text → `.txt`, in `<cache>/clipboard`
+  (emptied at startup); safe names (`Pasted image <time>.png`, no leading dot, Windows device names → `Pasted`).
+- Commands `read_clipboard`, `text_to_file`, `send_clipboard` (only files from Oper's clipboard folder).
+  `Node::send_clipboard` → `kind: clipboard`; receiver keeps that kind only for one loose file.
+- UI: Ctrl+V of an image (no text in the clipboard) → chip in the composer with preview, caption optional;
+  "+" → **Paste clipboard**; text over 64K → "Send as .txt file". Incoming card says "from the clipboard".
+- Tests: PNG round trip, bad images, hostile names, clipboard end to end, pentest for a spoofed `clipboard` kind.
+- `+layout.svelte`: the webview's own right-click menu (Back/Reload/Inspect) is blocked — Reload would wipe the
+  in-memory chat. Text fields keep it (Cut/Copy/Paste); selected text gets Oper's own "Copy" menu.
+  Dev: Shift+right-click still opens the webview menu.
+
+
+### 2026-12-12 — send folders (branch `feat/send-folders`)
+- `transfer.rs`: `collect`/`walk` turn picked files + folders into entries (recursive, sorted, links never
+  followed, special files skipped, empty folder refused, `MAX_ENTRIES`/`MAX_DEPTH`), run in `spawn_blocking`.
+  One folder alone → `OfferKind::Folder`.
+- Receiver: `checked_kind` keeps `folder` only if all entries share one top folder; `saved` now lists
+  top-level items (the folder, not every file) so "Show in folder" reveals the folder.
+- `NodeEvent::{FileOffer, TransferOutgoing}` carry `kind`. UI: "+" menu **Folder** (folder picker),
+  folder card (name, file count, "structure kept"), drop texts mention folders.
+- Tests: walk/links/empty (unit), folder end-to-end with name clash, 2 pentests (spoofed kind, no merge).
+
 
 ### 2026-12-12 — repository in English (branch `docs/english`)
 - The maintainer asked for an international project: every doc, comment, log/error message and the

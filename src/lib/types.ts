@@ -40,25 +40,43 @@ export const EVT_TRANSFER = "transfer://event";
 
 export type OfferFile = { name: string; size: number };
 
+/** `files` = loose files; `folder` = one folder (structure kept). */
+export type OfferKind = "files" | "folder" | "media" | "clipboard";
+
 /** `NodeEvent` for file transfers. */
 export type TransferEvent =
-  | { type: "file_offer"; transfer: string; peer_id: string; name: string; files: OfferFile[]; total: number }
-  | { type: "transfer_outgoing"; transfer: string; peer_id: string; files: OfferFile[]; total: number }
+  | { type: "file_offer"; transfer: string; peer_id: string; name: string; kind: OfferKind; files: OfferFile[]; total: number }
+  | { type: "transfer_outgoing"; transfer: string; peer_id: string; kind: OfferKind; files: OfferFile[]; total: number; local: string[] }
   | { type: "transfer_progress"; transfer: string; done: number; total: number }
+  | { type: "transfer_paused"; transfer: string; by: PausedBy }
+  | { type: "transfer_resumed"; transfer: string; by: PausedBy }
   | { type: "transfer_done"; transfer: string; ok: boolean; reason: string | null; saved: string[] };
+
+/** Who paused a transfer; `network` = the connection dropped and it's reconnecting. */
+export type PausedBy = "me" | "peer" | "network";
 
 /** State of one transfer in the UI (memory only). */
 export type Transfer = {
   id: string;
   peerId: string;
   incoming: boolean;
+  kind: OfferKind;
   files: OfferFile[];
   total: number;
   done: number;
   /** offered = waiting for your answer; waiting = waiting for the other device's answer */
   status: "offered" | "waiting" | "running" | "done" | "failed";
   reason: string | null;
+  /** Receiver: top-level items saved (files, or the folder they were put in). */
   saved: string[];
+  /** Sender, `media` only: the local file of each entry (thumbnails). */
+  local: string[];
+  /** Who is holding the transfer right now (empty = moving). */
+  paused: PausedBy[];
+  /** Smoothed speed in bytes/s (0 = unknown). */
+  speed: number;
+  /** Last progress sample for the speed (`at` 0 = start fresh). */
+  sample: { at: number; done: number };
 };
 
 /** `net::session::NodeEvent::Chat` */
@@ -85,3 +103,9 @@ export type ChatMessage = {
   status: "sending" | "sent" | "failed";
   error?: string;
 };
+
+/** A pasted image / long text saved by Oper, ready to send (`clipboard::Pasted`). */
+export type Pasted = { path: string; name: string; size: number; preview: string | null };
+
+/** What the clipboard holds (`clipboard::Clip`). */
+export type Clip = { type: "text"; text: string } | ({ type: "image" } & Pasted) | { type: "empty" };

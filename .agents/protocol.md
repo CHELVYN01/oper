@@ -21,12 +21,34 @@ Source of truth in code: `src-tauri/src/net/protocol.rs`. **Update both together
 | `file_reject` | `transfer`, `reason` | receiver → sender | `declined` \| `no_space` |
 | `file_chunk` | `transfer`, `index`, `offset` + binary data | sender → receiver | |
 | `file_done` | `transfer`, `index`, `blake3` | sender → receiver | Hex hash per entry |
-| `transfer_pause` | `transfer` | both | |
-| `transfer_resume` | `transfer`, `resume_from[]` | both | Also used after a connection recovers |
+| `transfer_pause` | `transfer` | both | Repeated every 15 s while paused (heartbeat) |
+| `transfer_resume` | `transfer`, `resume_from[]`, `finished[]` | both | In-band: lifts a pause (empty lists). First message of a new connection: "continue this transfer"; the receiver answers with its offsets & saved indexes |
 | `transfer_cancel` | `transfer` | both | The receiver deletes its `.part` files |
 | `transfer_complete` | `transfer` | receiver → sender | All files saved & BLAKE3 matches |
 
 `kind`: `files` \| `folder` \| `media` \| `clipboard`.
+
+`kind` is only a hint for the UI. The receiver shows `folder` only if every entry sits inside one
+top-level folder (`a/…`), `clipboard` only for a single loose file, and `media` only for loose
+photos/videos; otherwise it treats the
+offer as `files`.
+
+### Clipboard
+
+- Text that fits in a message (≤ 64K characters) is sent as a normal `chat`.
+- An image, or text too long for a message, is saved by the sender as `Pasted image <time>.png` /
+  `Pasted text <time>.txt` and sent as one entry with `kind: clipboard`. The transfer is otherwise
+  identical to a file (Accept/Decline, BLAKE3).
+
+### Folders
+
+- The sender walks the folder recursively, sorted by name. **Links are never followed** (a link could
+  point outside the folder or loop), sockets/pipes/devices are skipped. A folder with no files is refused.
+- Every file is an entry with its path relative to the folder's parent: `Photos/2026/a.jpg`.
+- Empty sub-folders are not sent (entries are files only).
+- One folder picked alone → `kind: folder`; files and folders mixed → `kind: files` (paths still kept).
+- The receiver puts the folder at `Downloads/<name>/`, or `Downloads/<name> (1)/` if that name exists —
+  it never merges into an existing folder.
 
 ## Entry & path rules
 
@@ -56,13 +78,37 @@ Source of truth in code: `src-tauri/src/net/protocol.rs`. **Update both together
 8. All done → `transfer_complete`. Failure / cancel → `transfer_cancel`, `.part` files deleted.
    The sender reports success only after `transfer_complete` (max 60 s).
 
-Not yet: resume (Stage 1b) — a dropped connection = failure, send again from the start.
+## Photos & videos (`kind: media`)
 
-## Resume (Stage 1b, not implemented yet)
+- The sender uses `media` when every picked item is a loose photo/video file (by extension:
+  jpg jpeg png gif webp avif bmp heic heif tif tiff / mp4 m4v mov webm mkv avi 3gp). A folder of photos stays `folder`.
+- The receiver keeps `media` only if every entry is one path component with such an extension;
+  otherwise it shows `files`. SVG never counts (it's a document).
+- Thumbnails are made on each device from its own files (the sender's picks, the receiver's saved
+  files): nothing extra goes over the wire. Videos get an icon.
 
-1. Connection drops → both sides mark the transfer `paused` (not failed). `.part` files are kept.
-2. When reconnected, the receiver sends `transfer_resume` with each entry's `.part` size.
-3. The sender continues from that offset. BLAKE3 is recomputed over the whole file at the end.
+## Pause & resume
+
+- Either side can pause: it sends `transfer_pause`, the sender stops between chunks (at most a few
+  chunks already in flight still arrive). Resume = `transfer_resume` with empty lists. The UI shows
+  who paused (`TransferPaused{by: me|peer|network}` / `TransferResumed`).
+- While paused, the pausing side repeats `transfer_pause` every `idle_timeout / 2` (heartbeat).
+  A side that hears nothing — no data, no heartbeat — for `idle_timeout` (30 s) treats the connection
+  as dropped. Writes also give up after 30 s.
+
+## Resume after a dropped connection
+
+1. Connection drops (closed, I/O error, or 30 s of silence) → both sides emit
+   `TransferPaused{by: network}`. The receiver keeps its open `.part` files and hashers in memory.
+2. The **sender** reconnects (1 s, 2 s, 4 s … up to every 10 s) to any known address and sends
+   `transfer_resume{transfer}` as the first message after `hello`.
+3. The listener hands the connection to the waiting transfer only if it is **incoming, already
+   accepted, and from the same device** that offered it. Otherwise → `transfer_cancel` + close.
+4. The receiver answers `transfer_resume{resume_from: bytes per entry, finished: saved indexes}`.
+   The sender checks it (one offset per entry, none past the size, indexes valid and unique) and
+   continues from there, re-reading the file's first `offset` bytes so BLAKE3 still covers the whole file.
+5. Nobody back within `resume_window` (10 min) → the transfer fails, `.part` files are deleted.
+   Resume works only while both apps keep running (state is memory only).
 
 ## Examples
 
