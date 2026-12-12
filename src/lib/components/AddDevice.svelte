@@ -8,6 +8,17 @@
   let input = $state("");
   let error = $state<string | null>(null);
   let busy = $state(false);
+  let copied = $state(false);
+
+  /** Alamat perangkat ini untuk diketik di perangkat lain (port selalu ikut, bisa bukan default). */
+  const ownAddress = $derived(devices.ip && devices.me ? `${devices.ip}:${devices.me.port}` : null);
+
+  async function copyOwn() {
+    if (!ownAddress) return;
+    await navigator.clipboard.writeText(ownAddress);
+    copied = true;
+    setTimeout(() => (copied = false), 1500);
+  }
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
@@ -55,6 +66,13 @@
       >
     </div>
     {#if error}<p class="mt-2 pl-10 text-sm text-brand" role="alert">{error}</p>{/if}
+    {#if ownAddress}
+      <p class="label mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-3 pl-10 text-muted">
+        This device: <span class="text-ink select-all">{ownAddress}</span>
+        <button type="button" class="text-brand hover:underline" onclick={copyOwn}>{copied ? "Copied" : "Copy"}</button>
+        <span>— enter it on the other device</span>
+      </p>
+    {/if}
   </form>
 {:else if open}
   <form class="space-y-3 rounded-[16px] border border-line bg-white p-4" onsubmit={submit}>
@@ -72,6 +90,12 @@
       onkeydown={(e) => e.key === "Escape" && cancel()}
     />
     {#if error}<p class="text-xs text-brand" role="alert">{error}</p>{/if}
+    {#if ownAddress}
+      <p class="label text-muted">
+        This device: <span class="text-ink select-all">{ownAddress}</span>
+        <button type="button" class="ml-1 text-brand hover:underline" onclick={copyOwn}>{copied ? "Copied" : "Copy"}</button>
+      </p>
+    {/if}
     <div class="flex gap-2">
       <button type="button" class="flex-1 rounded-full border border-line py-2 text-sm hover:bg-surface" onclick={cancel} disabled={busy}
         >Cancel</button
