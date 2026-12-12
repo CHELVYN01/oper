@@ -32,3 +32,5 @@ Format: tanggal · keputusan · alasan. Jangan dibuka ulang tanpa persetujuan us
 | 2026-12-12 | `fs4` untuk cek ruang disk (lintas OS), sisa minimal 64 MiB | Kecil, tanpa libc khusus |
 | 2026-12-12 | UI hanya "Show in folder", tidak bisa membuka file kiriman | Cegah file berbahaya terjalankan satu klik |
 | 2026-12-12 | Perangkat manual disimpan di `manual_peers.json` (alamat saja) | Tidak perlu ketik ulang; bukan data chat, jadi tidak melanggar "tanpa penyimpanan" |
+| 2026-12-12 | UI tema terang "OPER 2026": Jost (display), Inter (teks), JetBrains Mono (label); font dibundel via `@fontsource` | Cocok dengan desain FigCraft; tanpa CDN, jalan offline |
+| 2026-12-12 | UI hanya menampilkan fitur yang sudah ada (menu "+" = File & Code snippet; tanpa Pause) | Tombol palsu membingungkan; item lain muncul saat Tahap 1b selesai |

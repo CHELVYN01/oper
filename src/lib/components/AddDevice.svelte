@@ -1,6 +1,9 @@
 <script lang="ts">
   import { devices } from "#lib/stores/devices.svelte.ts";
 
+  /** bar = baris lebar di Home; sidebar = tombol "+ Add device" yang membuka form. */
+  let { variant = "sidebar" }: { variant?: "bar" | "sidebar" } = $props();
+
   let open = $state(false);
   let input = $state("");
   let error = $state<string | null>(null);
@@ -8,6 +11,7 @@
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
+    if (!input.trim()) return;
     busy = true;
     error = null;
     try {
@@ -28,14 +32,37 @@
   }
 </script>
 
-{#if open}
-  <form class="flex flex-col gap-2 rounded-lg border border-zinc-700 p-3" onsubmit={submit}>
-    <label for="add-device" class="text-xs uppercase tracking-wide text-zinc-500">Add a remote device</label>
+{#if variant === "bar"}
+  <form class="rounded-[20px] border border-line px-6 py-4" onsubmit={submit}>
+    <div class="flex items-center gap-5">
+      <span class="text-2xl leading-none font-light">+</span>
+      <label class="min-w-0 flex-1">
+        <span class="block font-medium">Add a remote device</span>
+        <input
+          class="label mt-1 w-full bg-transparent text-ink outline-none placeholder:text-muted"
+          placeholder="IP or tailnet name, e.g. laptop-b.tailnet.ts.net"
+          bind:value={input}
+          disabled={busy}
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </label>
+      <button
+        type="submit"
+        class="rounded-full border border-ink px-8 py-2.5 font-medium transition hover:bg-ink hover:text-white disabled:opacity-40"
+        disabled={busy || !input.trim()}>{busy ? "Checking…" : "Connect"}</button
+      >
+    </div>
+    {#if error}<p class="mt-2 pl-10 text-sm text-brand" role="alert">{error}</p>{/if}
+  </form>
+{:else if open}
+  <form class="space-y-3 rounded-[16px] border border-line bg-white p-4" onsubmit={submit}>
+    <label class="label block text-muted" for="add-device">Add a remote device</label>
     <!-- svelte-ignore a11y_autofocus -->
     <input
       id="add-device"
-      class="rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-zinc-400"
-      placeholder="192.168.1.20 or laptop-b.tailnet.ts.net"
+      class="w-full rounded-xl border border-line px-3 py-2 text-sm outline-none focus:border-ink"
+      placeholder="192.168.1.20 or laptop-b.ts.net"
       bind:value={input}
       disabled={busy}
       autocomplete="off"
@@ -43,20 +70,20 @@
       autofocus
       onkeydown={(e) => e.key === "Escape" && cancel()}
     />
-    {#if error}
-      <p class="text-xs text-red-400" role="alert">{error}</p>
-    {/if}
+    {#if error}<p class="text-xs text-brand" role="alert">{error}</p>{/if}
     <div class="flex gap-2">
-      <button type="button" class="flex-1 rounded-md border border-zinc-700 py-1.5 text-sm hover:bg-zinc-800" onclick={cancel} disabled={busy}>
-        Cancel
-      </button>
-      <button type="submit" class="flex-1 rounded-md bg-red-500 py-1.5 text-sm font-medium text-white hover:bg-red-600 disabled:opacity-50" disabled={busy || !input.trim()}>
-        {busy ? "Checking…" : "Connect"}
-      </button>
+      <button type="button" class="flex-1 rounded-full border border-line py-2 text-sm hover:bg-surface" onclick={cancel} disabled={busy}
+        >Cancel</button
+      >
+      <button
+        type="submit"
+        class="flex-1 rounded-full bg-brand py-2 text-sm font-medium text-white hover:bg-brand-dark disabled:opacity-40"
+        disabled={busy || !input.trim()}>{busy ? "Checking…" : "Connect"}</button
+      >
     </div>
   </form>
 {:else}
-  <button class="rounded-lg border border-zinc-700 py-2 text-sm hover:bg-zinc-800" onclick={() => (open = true)}>
-    + Add device (IP / Tailnet)
+  <button class="w-full rounded-full border border-ink py-3 font-medium transition hover:bg-ink hover:text-white" onclick={() => (open = true)}>
+    + Add device
   </button>
 {/if}

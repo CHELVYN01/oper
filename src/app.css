@@ -1,4 +1,36 @@
 @import "tailwindcss";
 
-html, body { height: 100%; }
-body { @apply bg-zinc-950 text-zinc-100 antialiased; font-family: Inter, system-ui, sans-serif; }
+/* Token desain "OPER 2026" (FigCraft ~/Proyek/OPER.figcraft, halaman "OPER 2026"). */
+@theme {
+  --color-brand: #ff3030;
+  --color-brand-dark: #e62222;
+  --color-brand-soft: #ffebeb;
+  --color-ink: #0e0e0e;
+  --color-surface: #f5f4f1;
+  --color-line: #e6e3de;
+  --color-muted: #6f6c68;
+  --color-ok: #16a34a;
+  --font-display: "Jost", "URW Gothic", system-ui, sans-serif;
+  --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+/* Label kecil monospace huruf kapital — dipakai di seluruh desain. */
+@utility label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+html,
+body {
+  height: 100%;
+}
+body {
+  @apply bg-white font-sans text-ink antialiased;
+}
+::selection {
+  @apply bg-brand text-white;
+}

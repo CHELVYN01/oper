@@ -138,7 +138,7 @@ yang dibundel (mis. Jost) agar sama di Windows/Android.
 - [x] Progress bar, Cancel, verifikasi BLAKE3 per file (kecepatan & sisa waktu → menyusul)
 - [x] Cek ruang disk sebelum Accept (`no_space`)
 - [ ] Script buka port `firewalld`
-- [ ] Terapkan desain FigCraft "OPER 2026" ke UI (Home + Chat), teks UI bahasa Inggris
+- [x] Terapkan desain FigCraft "OPER 2026" ke UI (Home + Chat), teks UI bahasa Inggris
 
 ### Tahap 1b — Kirim Apa Aja
 - [ ] Kirim folder utuh (path relatif + sanitasi)

@@ -1,76 +1,79 @@
 <script lang="ts">
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { chat } from "#lib/stores/chat.svelte.ts";
-  import { formatBytes } from "#lib/format.ts";
+  import { fileTag, formatBytes } from "#lib/format.ts";
   import type { Transfer } from "#lib/types.ts";
 
   let { t, peerName }: { t: Transfer; peerName: string } = $props();
 
   const pct = $derived(t.total > 0 ? Math.min(100, Math.floor((t.done / t.total) * 100)) : 100);
-  const title = $derived(
-    t.files.length === 1 ? t.files[0].name : `${t.files.length} files`,
-  );
+  const single = $derived(t.files.length === 1);
+  const title = $derived(single ? t.files[0].name : `${t.files.length} files`);
+  const tag = $derived(single ? fileTag(t.files[0].name) : `×${t.files.length}`);
   const status = $derived.by(() => {
     switch (t.status) {
       case "offered":
-        return `${peerName} wants to send you this`;
+        return "Incoming · awaiting approval";
       case "waiting":
-        return `Waiting for ${peerName} to accept…`;
+        return `Waiting for ${peerName} to accept`;
       case "running":
-        return `${formatBytes(t.done)} of ${formatBytes(t.total)} · ${pct}%`;
+        return `${pct}% · ${formatBytes(t.done)} of ${formatBytes(t.total)}`;
       case "done":
-        return t.incoming ? "Saved to Downloads · verified" : "Delivered · verified";
+        return t.incoming ? "Saved to Downloads · verified ✓" : "Sent · verified ✓";
       case "failed":
         return t.reason ?? "Failed";
     }
   });
 </script>
 
-<div class="w-80 max-w-full space-y-2 rounded-2xl border border-zinc-700 bg-zinc-900 p-3 text-sm">
-  <div class="flex items-start gap-3">
-    <span class="text-2xl">{t.files.length === 1 ? "📄" : "🗂️"}</span>
-    <div class="min-w-0 flex-1">
-      <p class="truncate font-medium" title={title}>{title}</p>
-      <p class="text-xs text-zinc-500">{formatBytes(t.total)}</p>
-    </div>
-  </div>
-
-  {#if t.files.length > 1}
-    <ul class="max-h-28 space-y-0.5 overflow-y-auto text-xs text-zinc-400">
-      {#each t.files as f, i (i)}
-        <li class="flex justify-between gap-2">
-          <span class="truncate" title={f.name}>{f.name}</span>
-          <span class="shrink-0 text-zinc-500">{formatBytes(f.size)}</span>
+{#if t.status === "offered"}
+  <div class="w-[480px] max-w-[85%] rounded-[18px] border border-ink bg-white p-6">
+    <p class="label text-brand">{status}</p>
+    <p class="mt-3 text-[20px] font-semibold">
+      {peerName} wants to send {single ? "a file" : `${t.files.length} items`}
+    </p>
+    <ul class="mt-3 max-h-32 space-y-1 overflow-y-auto">
+      {#each t.files.slice(0, 50) as f, i (i)}
+        <li class="label flex justify-between gap-3 text-muted">
+          <span class="truncate" title={f.name}>{f.name}</span><span class="shrink-0">{formatBytes(f.size)}</span>
         </li>
       {/each}
+      {#if t.files.length > 50}<li class="label text-muted">+{t.files.length - 50} more</li>{/if}
     </ul>
-  {/if}
-
-  {#if t.status === "running" || t.status === "done"}
-    <div class="h-1.5 overflow-hidden rounded-full bg-zinc-800">
-      <div class="h-full rounded-full {t.status === 'done' ? 'bg-emerald-500' : 'bg-emerald-600'}" style="width: {pct}%"></div>
-    </div>
-  {/if}
-
-  <p class="text-xs {t.status === 'failed' ? 'text-red-400' : t.status === 'done' ? 'text-emerald-400' : 'text-zinc-400'}">
-    {status}
-  </p>
-
-  {#if t.status === "offered"}
-    <div class="flex gap-2">
-      <button class="flex-1 rounded-lg border border-zinc-700 px-3 py-1.5 hover:bg-zinc-800" onclick={() => chat.respondOffer(t.id, false)}
+    <p class="label mt-2 text-ink">Total {formatBytes(t.total)}</p>
+    <div class="mt-5 flex gap-3">
+      <button class="rounded-full border border-ink px-7 py-2.5 font-medium hover:bg-surface" onclick={() => chat.respondOffer(t.id, false)}
         >Decline</button
       >
-      <button
-        class="flex-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-500"
-        onclick={() => chat.respondOffer(t.id, true)}>Accept</button
+      <button class="rounded-full bg-brand px-8 py-2.5 font-medium text-white hover:bg-brand-dark" onclick={() => chat.respondOffer(t.id, true)}
+        >Accept</button
       >
     </div>
-  {:else if t.status === "waiting" || t.status === "running"}
-    <button class="text-xs text-zinc-500 underline hover:text-zinc-300" onclick={() => chat.cancelTransfer(t.id)}>Cancel</button>
-  {:else if t.status === "done" && t.incoming && t.saved.length > 0}
-    <button class="text-xs text-zinc-400 underline hover:text-zinc-200" onclick={() => revealItemInDir(t.saved)}
-      >Show in folder</button
-    >
-  {/if}
-</div>
+  </div>
+{:else}
+  <div class="w-[440px] max-w-[85%] rounded-[18px] border border-line bg-white p-5">
+    <div class="flex items-center gap-4">
+      <span class="label grid size-12 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">{tag}</span>
+      <div class="min-w-0 flex-1">
+        <p class="truncate font-medium" title={title}>{title}</p>
+        <p class="label mt-1 truncate {t.status === 'failed' ? 'text-brand' : t.status === 'done' ? 'text-ok' : 'text-muted'}">
+          {formatBytes(t.total)} · {status}
+        </p>
+      </div>
+    </div>
+    {#if t.status === "running" || t.status === "done" || t.status === "waiting"}
+      <div class="mt-4 h-1 overflow-hidden rounded-full bg-line">
+        <div class="h-full rounded-full bg-brand" style="width: {t.status === 'waiting' ? 0 : pct}%"></div>
+      </div>
+    {/if}
+    {#if t.status === "waiting" || t.status === "running"}
+      <div class="mt-3 flex justify-end">
+        <button class="label text-brand hover:underline" onclick={() => chat.cancelTransfer(t.id)}>Cancel</button>
+      </div>
+    {:else if t.status === "done" && t.incoming && t.saved.length > 0}
+      <div class="mt-3 flex justify-end">
+        <button class="label text-ink hover:underline" onclick={() => revealItemInDir(t.saved)}>Show in folder</button>
+      </div>
+    {/if}
+  </div>
+{/if}

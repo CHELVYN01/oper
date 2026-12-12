@@ -25,6 +25,8 @@ class ChatStore {
   transfers = $state<Record<string, Transfer>>({});
   /** device_id yang sedang dibuka. */
   open: string | null = null;
+  /** File yang di-drop di Home, menunggu dipilih perangkat tujuannya. */
+  pending = $state<string[]>([]);
 
   async init(): Promise<() => void> {
     const offTransfer = await listen<TransferEvent>(EVT_TRANSFER, (e) => this.onTransfer(e.payload));

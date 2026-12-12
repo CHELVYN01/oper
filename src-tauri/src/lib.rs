@@ -147,6 +147,16 @@ fn local_device(state: tauri::State<'_, AppState>) -> DeviceInfo {
     state.node.local.clone()
 }
 
+/// IP LAN utama perangkat ini (untuk ditampilkan di UI). Memakai `connect` UDP yang hanya
+/// memilih rute di OS — tidak ada paket yang dikirim.
+#[tauri::command]
+fn local_ip() -> Option<String> {
+    let s = std::net::UdpSocket::bind(("0.0.0.0", 0)).ok()?;
+    s.connect(("192.0.2.1", 9)).ok()?; // TEST-NET-1, tidak pernah dihubungi
+    let ip = s.local_addr().ok()?.ip();
+    (!ip.is_unspecified() && !ip.is_loopback()).then(|| ip.to_string())
+}
+
 /// Daftar perangkat yang terlihat saat ini (LAN + manual).
 #[tauri::command]
 fn list_devices(state: tauri::State<'_, AppState>) -> Vec<Peer> {
@@ -334,6 +344,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             local_device,
+            local_ip,
             list_devices,
             add_device,
             remove_device,
