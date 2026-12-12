@@ -35,6 +35,12 @@
 - `docs/testing/cross-os.md`: persiapan per OS + 14 uji per pasangan perangkat.
 - PLAN: build Windows/macOS dicentang (PR #13); potongan kode & menu "+"/overlay dicentang.
 
+### 2026-12-12 — logo Swoosh (branch `feat/logo-swoosh`)
+- 3 konsep (Pass, Swoosh, Peer) → user memilih **Swoosh**. Sumber: `design/logo/oper-icon.svg` (penuh),
+  `oper-app-icon.svg` (dengan margin, untuk ikon app), `oper-mark.svg` (bentuk saja).
+- Semua ikon di `src-tauri/icons/` dibuat ulang (`npx tauri icon design/logo/oper-app-icon.svg`), termasuk Android/iOS.
+- UI: logo di samping "OPER" (Home & sidebar); favicon SVG; file template (svelte/tauri/vite.svg) dihapus.
+
 ### 2026-12-12 — tampilkan alamat perangkat ini (branch `feat/show-own-address`)
 - `AddDevice.svelte`: baris "This device: `<ip>:<port>`" + tombol Copy (Home & sidebar), supaya user tahu
   apa yang diketik di perangkat lain tanpa Tailscale. Port selalu ikut karena bisa bukan 53317 (`OPER_PORT`).

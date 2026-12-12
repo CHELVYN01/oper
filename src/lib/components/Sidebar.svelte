@@ -3,13 +3,15 @@
   import { chat } from "#lib/stores/chat.svelte.ts";
   import { devices } from "#lib/stores/devices.svelte.ts";
   import { osLabel } from "#lib/os.ts";
+  import logo from "#lib/oper-icon.svg";
 
   const online = $derived(devices.peers.filter((p) => p.online));
   const offline = $derived(devices.peers.filter((p) => !p.online));
 </script>
 
 <aside class="flex w-60 shrink-0 flex-col border-r border-line bg-surface px-4 pt-6 pb-5 lg:w-[320px] lg:px-6 lg:pt-7 lg:pb-6">
-  <button class="text-left" onclick={() => (devices.selectedId = null)} title="Home">
+  <button class="flex items-center gap-3 text-left" onclick={() => (devices.selectedId = null)} title="Home">
+    <img src={logo} alt="" class="size-8 lg:size-9" />
     <span class="font-display text-[28px] leading-none lg:text-[32px]">OPER</span>
   </button>
   <p class="label mt-3 truncate text-muted">

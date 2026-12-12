@@ -3,6 +3,7 @@
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
   import AddDevice from "#lib/components/AddDevice.svelte";
   import Swoosh from "#lib/components/Swoosh.svelte";
+  import logo from "#lib/oper-icon.svg";
   import { chat } from "#lib/stores/chat.svelte.ts";
   import { devices } from "#lib/stores/devices.svelte.ts";
   import { osLabel } from "#lib/os.ts";
@@ -102,7 +103,10 @@
 
 <div class="h-screen overflow-x-hidden overflow-y-auto bg-white">
   <header class="mx-6 flex items-center gap-3 border-b border-line py-5 md:mx-12 md:gap-6 md:py-7">
-    <span class="font-display text-[28px] leading-none md:text-[32px]">OPER</span>
+    <span class="flex items-center gap-3">
+      <img src={logo} alt="" class="size-9 md:size-10" />
+      <span class="font-display text-[28px] leading-none md:text-[32px]">OPER</span>
+    </span>
     <span class="flex-1"></span>
     <span class="label flex items-center gap-2 rounded-full border border-line px-4 py-2.5 whitespace-nowrap">
       <span class="size-1.5 rounded-full bg-ok"></span>

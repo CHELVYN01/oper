@@ -38,3 +38,5 @@ Format: tanggal · keputusan · alasan. Jangan dibuka ulang tanpa persetujuan us
 | 2026-12-12 | macOS: ad-hoc signing (`signingIdentity: "-"`) + `Info.plist` dengan `NSLocalNetworkUsageDescription` & `NSBonjourServices` | Apple Silicon wajib bertanda tangan; macOS 15+ memblokir LAN/mDNS tanpa izin Local Network |
 | 2026-12-12 | Discovery tetap mDNS di LAN, tanpa mode Hidden/kode perangkat/Tailscale wajib | Oper untuk orang awam: buka app → langsung ketemu. Keamanan dari pairing + TLS, bukan dari menyembunyikan IP |
 | 2026-12-12 | Nama perangkat = hostname tanpa domain (`.local`, `.lan`), cadangan "Device" | Nama macOS jadi rapi; tanpa teks bahasa Indonesia di UI |
+| 2026-12-12 | Logo = "Swoosh" (bentuk `Brand/Swoosh` dari FigCraft) putih di kotak merah #FF3030; sumber di `design/logo/` | Dipilih user dari 3 konsep; makna: barang "dioper" melesat langsung, tiga ujung = chat/file/folder |
+| 2026-12-12 | Ikon app dibuat dari `design/logo/oper-app-icon.svg` (margin ala grid macOS) via `npx tauri icon` | Satu sumber untuk Linux/macOS/Windows/Android/iOS |
