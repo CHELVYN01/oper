@@ -81,3 +81,13 @@ Every PR runs CI plus a security pipeline (pentest suite, cargo/npm audit, secre
 
 - [PLAN.md](PLAN.md) — roadmap (in Indonesian)
 - [AGENTS.md](AGENTS.md) — instructions for AI coding agents (Claude Code, Codex)
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md) — Copyright (c) 2026 CHELVYN01.
+
+- ✅ Free for **personal use**, study, research, hobby projects, schools and non-profits.
+- ✅ You may read, modify and share the code for those purposes (keep the license and the `Required Notice` line).
+- ❌ **No commercial use**: don't sell Oper, bundle it in a paid product, or use it to run a business.
+
+For commercial use, contact the author.

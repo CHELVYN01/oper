@@ -40,3 +40,4 @@ Format: tanggal · keputusan · alasan. Jangan dibuka ulang tanpa persetujuan us
 | 2026-12-12 | Nama perangkat = hostname tanpa domain (`.local`, `.lan`), cadangan "Device" | Nama macOS jadi rapi; tanpa teks bahasa Indonesia di UI |
 | 2026-12-12 | Logo = "Swoosh" (bentuk `Brand/Swoosh` dari FigCraft) putih di kotak merah #FF3030; sumber di `design/logo/` | Dipilih user dari 3 konsep; makna: barang "dioper" melesat langsung, tiga ujung = chat/file/folder |
 | 2026-12-12 | Ikon app dibuat dari `design/logo/oper-app-icon.svg` (margin ala grid macOS) via `npx tauri icon` | Satu sumber untuk Linux/macOS/Windows/Android/iOS |
+| 2026-12-12 | Lisensi **PolyForm Noncommercial 1.0.0** (`LICENSE.md`), pemegang hak cipta CHELVYN01 | User ingin bebas untuk pribadi tapi tidak boleh dikomersialkan; MIT mengizinkan komersial. Bukan lisensi "open source" versi OSI |
