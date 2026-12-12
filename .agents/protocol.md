@@ -29,7 +29,15 @@ Source of truth in code: `src-tauri/src/net/protocol.rs`. **Update both together
 `kind`: `files` \| `folder` \| `media` \| `clipboard`.
 
 `kind` is only a hint for the UI. The receiver shows `folder` only if every entry sits inside one
-top-level folder (`a/…`); otherwise it treats the offer as `files`.
+top-level folder (`a/…`), and `clipboard` only for a single loose file; otherwise it treats the
+offer as `files`.
+
+### Clipboard
+
+- Text that fits in a message (≤ 64K characters) is sent as a normal `chat`.
+- An image, or text too long for a message, is saved by the sender as `Pasted image <time>.png` /
+  `Pasted text <time>.txt` and sent as one entry with `kind: clipboard`. The transfer is otherwise
+  identical to a file (Accept/Decline, BLAKE3).
 
 ### Folders
 

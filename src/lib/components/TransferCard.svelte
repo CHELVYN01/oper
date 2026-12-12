@@ -10,6 +10,7 @@
   const folder = $derived(t.kind === "folder" && t.files.length > 0);
   const root = $derived(folder ? t.files[0].name.split("/")[0] : "");
   const single = $derived(!folder && t.files.length === 1);
+  const pasted = $derived(t.kind === "clipboard" && single);
   const count = $derived(`${t.files.length} file${t.files.length === 1 ? "" : "s"}`);
   const title = $derived(folder ? root : single ? t.files[0].name : count);
   const tag = $derived(folder ? "DIR" : single ? fileTag(t.files[0].name) : `×${t.files.length}`);
@@ -36,7 +37,7 @@
   <div class="w-[480px] max-w-[95%] rounded-[18px] border border-ink bg-white p-6">
     <p class="label text-brand">{status}</p>
     <p class="mt-3 text-[20px] font-semibold">
-      {peerName} wants to send {folder ? "a folder" : single ? "a file" : `${t.files.length} items`}
+      {peerName} wants to send {folder ? "a folder" : pasted ? "something from the clipboard" : single ? "a file" : `${t.files.length} items`}
     </p>
     {#if folder}
       <p class="mt-2 flex items-center gap-3">
@@ -73,7 +74,7 @@
       <div class="min-w-0 flex-1">
         <p class="truncate font-medium" title={title}>{title}</p>
         <p class="label mt-1 truncate {t.status === 'failed' ? 'text-brand' : t.status === 'done' ? 'text-ok' : 'text-muted'}">
-          {folder ? `${count} · ` : ""}{formatBytes(t.total)} · {status}
+          {folder ? `${count} · ` : pasted ? "Clipboard · " : ""}{formatBytes(t.total)} · {status}
         </p>
       </div>
     </div>

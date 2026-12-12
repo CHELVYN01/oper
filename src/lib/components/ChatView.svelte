@@ -7,7 +7,9 @@
   import { pairing } from "#lib/stores/pairing.svelte.ts";
   import { clock } from "#lib/format.ts";
   import { osLabel } from "#lib/os.ts";
-  import type { Peer } from "#lib/types.ts";
+  import { invoke } from "@tauri-apps/api/core";
+  import { formatBytes } from "#lib/format.ts";
+  import type { Clip, Pasted, Peer } from "#lib/types.ts";
 
   let { peer }: { peer: Peer } = $props();
 
@@ -17,6 +19,9 @@
   let info = $state(false);
   let dragging = $state(false);
   let copied = $state<number | null>(null);
+  /** Pasted image / long text waiting in the composer (sent with the next message). */
+  let pending = $state<Pasted | null>(null);
+  let notice = $state<string | null>(null);
   let list: HTMLElement | undefined = $state();
   let box: HTMLTextAreaElement | undefined = $state();
   const deviceId = $derived(peer.device_id!);
@@ -33,6 +38,55 @@
     menu = false;
     const picked = await openDialog({ multiple: true, directory: true, title: `Send a folder to ${peer.name}` });
     if (picked) chat.sendFiles(deviceId, Array.isArray(picked) ? picked : [picked]);
+  }
+
+  /** "Pasted image 2026-12-12 20.41.07" — local time, safe in file names. */
+  function label(what: string): string {
+    const d = new Date();
+    const p = (n: number) => String(n).padStart(2, "0");
+    return `${what} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`;
+  }
+
+  function flash(text: string) {
+    notice = text;
+    setTimeout(() => notice === text && (notice = null), 3000);
+  }
+
+  /** Long text → a .txt chip instead of a chat message. */
+  async function textAsFile(text: string) {
+    try {
+      pending = await invoke<Pasted>("text_to_file", { label: label("Pasted text"), text });
+    } catch (err) {
+      flash(String(err));
+    }
+  }
+
+  /** "+" → Paste clipboard: text goes into the message box, an image becomes a chip. */
+  async function pasteClipboard() {
+    menu = false;
+    try {
+      const clip = await invoke<Clip>("read_clipboard", { label: label("Pasted image") });
+      if (clip.type === "image") pending = clip;
+      else if (clip.type === "text") {
+        if (draft.length + clip.text.length > MAX_CHAT_CHARS) await textAsFile(clip.text);
+        else draft += clip.text;
+        tick().then(() => box?.focus());
+      } else flash("The clipboard is empty");
+    } catch (err) {
+      flash(String(err));
+    }
+  }
+
+  /** Ctrl+V: text pastes normally; with no text (e.g. a screenshot) look for an image. */
+  async function onPaste(e: ClipboardEvent) {
+    if (e.clipboardData?.getData("text/plain")) return;
+    e.preventDefault();
+    try {
+      const clip = await invoke<Clip>("read_clipboard", { label: label("Pasted image") });
+      if (clip.type === "image") pending = clip;
+    } catch (err) {
+      flash(String(err));
+    }
   }
 
   function codeMode() {
@@ -92,9 +146,19 @@
 
   function send() {
     const text = draft;
-    if (!text.trim() || tooLong) return;
+    if (tooLong || (!text.trim() && !pending)) return;
+    if (pending) {
+      chat.sendClipboard(deviceId, pending.path, pending.name);
+      pending = null;
+    }
     draft = "";
-    chat.send(deviceId, text, code);
+    if (text.trim()) chat.send(deviceId, text, code);
+  }
+
+  async function sendLongAsFile() {
+    const text = draft;
+    await textAsFile(text);
+    if (pending) draft = "";
   }
 
   function onKey(e: KeyboardEvent) {
@@ -203,6 +267,13 @@
             ><span class="block font-medium">Folder</span><span class="label text-muted">Keeps its structure</span></span
           >
         </button>
+        <button class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-surface" onclick={pasteClipboard}>
+          <span class="label grid size-9 place-items-center rounded-lg bg-brand-soft text-brand">Clp</span>
+          <span class="flex-1"
+            ><span class="block font-medium">Paste clipboard</span><span class="label text-muted">Text or image</span></span
+          >
+          <span class="label text-muted">Ctrl+V</span>
+        </button>
         <button class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-surface" onclick={codeMode}>
           <span class="label grid size-9 place-items-center rounded-lg bg-brand-soft text-brand">&lt;/&gt;</span>
           <span class="flex-1"
@@ -226,6 +297,25 @@
         onclick={() => (menu = !menu)}>{menu ? "×" : "+"}</button
       >
       <div class="min-w-0 flex-1">
+        {#if pending}
+          <div class="mb-2 inline-flex max-w-full items-center gap-3 rounded-xl bg-surface p-2 pr-3">
+            {#if pending.preview}
+              <img src={pending.preview} alt="" class="size-10 shrink-0 rounded-lg object-cover" />
+            {:else}
+              <span class="label grid size-10 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"
+                >{pending.name.endsWith(".txt") ? "Txt" : "Img"}</span
+              >
+            {/if}
+            <span class="min-w-0"
+              ><span class="block truncate font-medium" title={pending.name}>{pending.name}</span><span class="label text-muted"
+                >Clipboard · {formatBytes(pending.size)}</span
+              ></span
+            >
+            <button type="button" class="ml-1 text-lg text-muted hover:text-ink" aria-label="Remove" onclick={() => (pending = null)}
+              >×</button
+            >
+          </div>
+        {/if}
         {#if code}
           <span class="label mb-1 inline-flex items-center gap-2 rounded-full bg-ink px-3 py-1 text-white">
             Code <button type="button" aria-label="Exit code mode" onclick={() => (code = false)}>×</button>
@@ -235,8 +325,9 @@
           bind:this={box}
           bind:value={draft}
           onkeydown={onKey}
+          onpaste={onPaste}
           rows={code ? 6 : 1}
-          placeholder={code ? "Paste code…" : `Message ${peer.name}…`}
+          placeholder={code ? "Paste code…" : pending ? "Add a caption…" : `Message ${peer.name}…`}
           class="block max-h-60 min-h-10 w-full resize-none bg-transparent px-2 py-2 text-[16px] outline-none placeholder:text-muted
             {code ? 'font-mono text-[13px]' : ''}"
         ></textarea>
@@ -245,14 +336,17 @@
         type="submit"
         class="grid size-10 shrink-0 place-items-center rounded-full bg-brand text-white hover:bg-brand-dark disabled:opacity-30"
         aria-label="Send"
-        disabled={!draft.trim() || tooLong}>↑</button
+        disabled={(!draft.trim() && !pending) || tooLong}>↑</button
       >
     </form>
     <p class="label mt-3 {tooLong ? 'text-brand' : 'text-muted'}">
       {#if tooLong}
-        Too long for one message — send it as a file instead
+        Too long for one message —
+        <button type="button" class="label text-brand underline" onclick={sendLongAsFile}>Send as .txt file</button>
+      {:else if notice}
+        <span class="text-brand">{notice}</span>
       {:else}
-        {code ? "Ctrl+Enter to send" : "Enter to send · Shift+Enter for a new line"} · Drop files or folders anywhere
+        {code ? "Ctrl+Enter to send" : "Enter to send · Shift+Enter for a new line"} · Ctrl+V to paste · Drop files or folders anywhere
       {/if}
     </p>
   </div>

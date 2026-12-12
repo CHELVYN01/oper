@@ -11,7 +11,7 @@
 - [x] Apply the FigCraft "OPER 2026" design to the UI (English text)
 - [x] Linux firewall script
 - [x] Stage 2: cross-OS testing (maintainer, with `docs/testing/cross-os.md`)
-- [ ] **Stage 1b (see PLAN.md §7)** ← next: ~~folders~~ (done), clipboard, resume + speed/ETA, gallery
+- [ ] **Stage 1b (see PLAN.md §7)** ← next: ~~folders~~, ~~clipboard~~ (done), resume + speed/ETA, gallery
 
 ## Done
 
@@ -28,6 +28,19 @@
 - [x] First UI: device sidebar + local device info
 
 ## Session log
+
+### 2026-12-12 — paste clipboard (branch `feat/clipboard`)
+- `clipboard.rs`: read image → PNG (`png` crate, size-checked), long text → `.txt`, in `<cache>/clipboard`
+  (emptied at startup); safe names (`Pasted image <time>.png`, no leading dot, Windows device names → `Pasted`).
+- Commands `read_clipboard`, `text_to_file`, `send_clipboard` (only files from Oper's clipboard folder).
+  `Node::send_clipboard` → `kind: clipboard`; receiver keeps that kind only for one loose file.
+- UI: Ctrl+V of an image (no text in the clipboard) → chip in the composer with preview, caption optional;
+  "+" → **Paste clipboard**; text over 64K → "Send as .txt file". Incoming card says "from the clipboard".
+- Tests: PNG round trip, bad images, hostile names, clipboard end to end, pentest for a spoofed `clipboard` kind.
+- `+layout.svelte`: the webview's own right-click menu (Back/Reload/Inspect) is blocked — Reload would wipe the
+  in-memory chat. Text fields keep it (Cut/Copy/Paste); selected text gets Oper's own "Copy" menu.
+  Dev: Shift+right-click still opens the webview menu.
+
 
 ### 2026-12-12 — send folders (branch `feat/send-folders`)
 - `transfer.rs`: `collect`/`walk` turn picked files + folders into entries (recursive, sorted, links never

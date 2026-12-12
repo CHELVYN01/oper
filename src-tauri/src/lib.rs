@@ -1,5 +1,6 @@
 //! Oper core — peer-to-peer link for chat & files.
 
+pub mod clipboard;
 pub mod device;
 pub mod error;
 pub mod net;
@@ -259,6 +260,60 @@ async fn send_files(
         .map_err(|e| e.to_string())
 }
 
+/// Read the clipboard: text as-is, an image saved as a `.png` (named with `label`) ready to send.
+#[tauri::command]
+async fn read_clipboard(app: AppHandle, label: String) -> Result<clipboard::Clip, String> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let cb = app.clipboard();
+        if let Ok(img) = cb.read_image() {
+            let dir = clipboard::dir(&cache).map_err(|e| e.to_string())?;
+            return clipboard::save_png(&dir, &label, img.rgba(), img.width(), img.height())
+                .map(clipboard::Clip::Image);
+        }
+        Ok(match cb.read_text() {
+            Ok(text) if !text.is_empty() => clipboard::Clip::Text { text },
+            _ => clipboard::Clip::Empty,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Save text that is too long for a chat message as a `.txt`, ready to send.
+#[tauri::command]
+async fn text_to_file(
+    app: AppHandle,
+    label: String,
+    text: String,
+) -> Result<clipboard::Pasted, String> {
+    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = clipboard::dir(&cache).map_err(|e| e.to_string())?;
+        clipboard::save_text(&dir, &label, &text)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Send a pasted file (from `read_clipboard` / `text_to_file`) as `kind: clipboard`.
+/// Only files in Oper's own clipboard folder are accepted.
+#[tauri::command]
+async fn send_clipboard(app: AppHandle, device_id: String, path: String) -> Result<String, String> {
+    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    let path = std::path::PathBuf::from(path);
+    if !clipboard::is_pasted(&cache, &path) {
+        return Err("Not a pasted file".into());
+    }
+    let state = app.state::<AppState>();
+    let node = state.node.clone();
+    let addrs = state.addrs_of(&device_id).await;
+    node.send_clipboard(&device_id, addrs, path)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Accept / Decline an incoming transfer.
 #[tauri::command]
 fn respond_offer(state: tauri::State<'_, AppState>, transfer: String, accept: bool) -> bool {
@@ -289,7 +344,11 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
+            if let Ok(cache) = app.path().app_cache_dir() {
+                clipboard::clear(&cache);
+            }
             let data_dir = app.path().app_data_dir()?;
             let local = DeviceInfo::local(&data_dir);
             let manual = Arc::new(ManualPeers::load(&data_dir));
@@ -353,6 +412,9 @@ pub fn run() {
             forget_device,
             send_chat,
             send_files,
+            read_clipboard,
+            text_to_file,
+            send_clipboard,
             respond_offer,
             cancel_transfer
         ])

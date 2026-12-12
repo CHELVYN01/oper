@@ -259,7 +259,7 @@ fn push_entry(
 }
 
 /// The peer's `kind` is only a hint for the UI: `folder` is kept only if every entry really
-/// sits inside one top-level folder.
+/// sits inside one top-level folder, `clipboard` only for a single loose file.
 fn checked_kind(kind: OfferKind, paths: &[Vec<String>]) -> OfferKind {
     match kind {
         OfferKind::Folder => {
@@ -273,6 +273,8 @@ fn checked_kind(kind: OfferKind, paths: &[Vec<String>]) -> OfferKind {
                 OfferKind::Files
             }
         }
+        OfferKind::Clipboard if paths.len() == 1 && paths[0].len() == 1 => OfferKind::Clipboard,
+        OfferKind::Clipboard => OfferKind::Files,
         k => k,
     }
 }
@@ -664,6 +666,27 @@ impl Node {
         addrs: Vec<SocketAddr>,
         paths: Vec<PathBuf>,
     ) -> Result<String, HandshakeError> {
+        self.send_paths(device_id, addrs, paths, None).await
+    }
+
+    /// Send one pasted file (image / long text) as `OfferKind::Clipboard`.
+    pub async fn send_clipboard(
+        self: &Arc<Self>,
+        device_id: &str,
+        addrs: Vec<SocketAddr>,
+        path: PathBuf,
+    ) -> Result<String, HandshakeError> {
+        self.send_paths(device_id, addrs, vec![path], Some(OfferKind::Clipboard))
+            .await
+    }
+
+    async fn send_paths(
+        self: &Arc<Self>,
+        device_id: &str,
+        addrs: Vec<SocketAddr>,
+        paths: Vec<PathBuf>,
+        kind_override: Option<OfferKind>,
+    ) -> Result<String, HandshakeError> {
         let bad = |e: OfferError| HandshakeError::BadOffer(e.to_string());
         if paths.len() > MAX_ENTRIES {
             return Err(bad(OfferError::TooMany));
@@ -673,6 +696,7 @@ impl Node {
             .await
             .map_err(|_| HandshakeError::BadOffer("internal".into()))?
             .map_err(HandshakeError::BadOffer)?;
+        let kind = kind_override.unwrap_or(kind);
         let total = entries
             .iter()
             .try_fold(0u64, |acc, e| acc.checked_add(e.size))
@@ -1210,6 +1234,18 @@ mod tests {
             checked_kind(OfferKind::Files, &p(&["A/x"])),
             OfferKind::Files
         );
+        assert_eq!(
+            checked_kind(OfferKind::Clipboard, &p(&["Pasted.png"])),
+            OfferKind::Clipboard
+        );
+        assert_eq!(
+            checked_kind(OfferKind::Clipboard, &p(&["a.png", "b.exe"])),
+            OfferKind::Files
+        );
+        assert_eq!(
+            checked_kind(OfferKind::Clipboard, &p(&["A/x.png"])),
+            OfferKind::Files
+        );
     }
 
     #[tokio::test]
@@ -1247,6 +1283,30 @@ mod tests {
         });
         assert_eq!(kind, Some(OfferKind::Folder));
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
+    async fn sends_clipboard_kind() {
+        let (rx, rx_log, tx, tx_log, addr) = paired_pair(Some(true)).await;
+        let src = std::env::temp_dir().join(format!("oper-src-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("Pasted image.png"), b"png").unwrap();
+        let id = tx
+            .send_clipboard(&rx.local.id, vec![addr], src.join("Pasted image.png"))
+            .await
+            .unwrap();
+        assert!(done(&tx_log, &id).await.0);
+        assert!(done(&rx_log, &id).await.0);
+        let kind = rx_log.lock().unwrap().iter().find_map(|e| match e {
+            NodeEvent::FileOffer { kind, .. } => Some(*kind),
+            _ => None,
+        });
+        assert_eq!(kind, Some(OfferKind::Clipboard));
+        assert_eq!(
+            std::fs::read(rx.download_dir().join("Pasted image.png")).unwrap(),
+            b"png"
+        );
+        let _ = std::fs::remove_dir_all(src);
     }
 
     #[test]

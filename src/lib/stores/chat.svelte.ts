@@ -113,6 +113,24 @@ class ChatStore {
     }
   }
 
+  /** Send a pasted image / text file (`kind: clipboard`). */
+  async sendClipboard(deviceId: string, path: string, name: string): Promise<void> {
+    try {
+      await invoke<string>("send_clipboard", { deviceId, path });
+    } catch (err) {
+      this.push(deviceId, {
+        key: nextKey++,
+        kind: "text",
+        text: name,
+        format: "text",
+        incoming: false,
+        ts: Date.now(),
+        status: "failed",
+        error: String(err),
+      });
+    }
+  }
+
   async respondOffer(id: string, accept: boolean): Promise<void> {
     const t = this.transfers[id];
     if (t && accept) t.status = "running";

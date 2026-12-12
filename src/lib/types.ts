@@ -90,3 +90,9 @@ export type ChatMessage = {
   status: "sending" | "sent" | "failed";
   error?: string;
 };
+
+/** A pasted image / long text saved by Oper, ready to send (`clipboard::Pasted`). */
+export type Pasted = { path: string; name: string; size: number; preview: string | null };
+
+/** What the clipboard holds (`clipboard::Clip`). */
+export type Clip = { type: "text"; text: string } | ({ type: "image" } & Pasted) | { type: "empty" };
