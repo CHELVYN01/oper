@@ -1,10 +1,17 @@
-export function osIcon(os: string): string {
+/** Label OS untuk UI ("MACOS", "WINDOWS", …). */
+export function osLabel(os: string): string {
   switch (os) {
-    case "android": return "📱";
-    case "ios": return "📱";
-    case "macos": return "🍎";
-    case "windows": return "🪟";
-    case "linux": return "🐧";
-    default: return "💻";
+    case "macos":
+      return "macOS";
+    case "ios":
+      return "iOS";
+    case "windows":
+      return "Windows";
+    case "android":
+      return "Android";
+    case "linux":
+      return "Linux";
+    default:
+      return os || "Unknown";
   }
 }

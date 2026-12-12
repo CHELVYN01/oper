@@ -8,8 +8,9 @@
 
 ## Berikutnya
 
-- [ ] **Terapkan desain FigCraft "OPER 2026" ke UI (teks bahasa Inggris)** ← berikutnya
-- [ ] Tahap 1b (lihat PLAN.md §7): folder, resume, clipboard, kode, galeri, menu "+", overlay drop
+- [x] Terapkan desain FigCraft "OPER 2026" ke UI (teks bahasa Inggris)
+- [x] Script firewall Linux
+- [ ] **Tahap 1b (lihat PLAN.md §7)** ← berikutnya: folder, resume, clipboard, galeri; kecepatan/ETA di progres
 
 ## Selesai
 
@@ -26,6 +27,20 @@
 - [x] UI awal: sidebar perangkat + info perangkat lokal
 
 ## Log sesi
+
+### 2026-12-12 — desain "OPER 2026" diterapkan (branch `feat/ui-oper-2026`)
+- Tema terang dari FigCraft: token warna di `app.css` (`brand`, `surface`, `line`, `ink`, …) + utilitas `label`
+  (mono kapital). Font Jost/Inter/JetBrains Mono dari `@fontsource` (offline).
+- Layar baru: `Home.svelte` (hero, kartu "Nearby devices", grid perangkat, drop zone, tambah remote),
+  `Sidebar.svelte` (pengganti `DeviceList`), `PeerPanel.svelte` (belum dipairing/offline), `Swoosh.svelte`.
+- `ChatView`: header besar + Info/Forget, bubble merah/abu, kartu kode hitam + Copy, menu "+" (File, Code snippet),
+  overlay drop pink. `TransferCard`: tile ekstensi, kartu tawaran ber-border hitam. `PairDialog` versi terang.
+- Drop file di Home → disimpan, lalu klik perangkat paired untuk mengirim.
+- Responsif 720 px → layar lebar: Home dua kolom mulai 1180 px (breakpoint `wide`), di bawahnya bertumpuk;
+  sidebar chat 240 px di bawah `lg`. Dicek screenshot 720×480, 1000×680, 1180×760, 1440×1024.
+- Command baru `local_ip` (IP LAN untuk status; UDP connect tanpa kirim paket).
+- Diverifikasi dengan screenshot Firefox headless + mock Tauri (Home, Chat, menu, drop, pairing).
+  Belum diklik langsung di app asli.
 
 ### 2026-12-12 — script firewall (branch `feat/firewall-script`)
 - `scripts/firewall-linux.sh`: default cek saja; `--apply` membuat service firewalld `oper`

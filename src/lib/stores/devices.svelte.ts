@@ -4,6 +4,8 @@ import { EVT_DEVICES_UPDATED, type DeviceInfo, type Peer } from "#lib/types.ts";
 
 class DevicesStore {
   me = $state<DeviceInfo | null>(null);
+  /** IP LAN perangkat ini (null bila tidak terdeteksi). */
+  ip = $state<string | null>(null);
   peers = $state<Peer[]>([]);
   selectedId = $state<string | null>(null);
   selected = $derived(this.peers.find((p) => p.id === this.selectedId) ?? null);
@@ -13,9 +15,10 @@ class DevicesStore {
     const unlisten = await listen<Peer[]>(EVT_DEVICES_UPDATED, (e) => {
       this.peers = e.payload;
     });
-    [this.me, this.peers] = await Promise.all([
+    [this.me, this.peers, this.ip] = await Promise.all([
       invoke<DeviceInfo>("local_device"),
       invoke<Peer[]>("list_devices"),
+      invoke<string | null>("local_ip"),
     ]);
     return unlisten;
   }
