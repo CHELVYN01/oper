@@ -106,7 +106,7 @@
     <span class="flex-1"></span>
     <span class="label flex items-center gap-2 rounded-full border border-line px-4 py-2.5 whitespace-nowrap">
       <span class="size-1.5 rounded-full bg-ok"></span>
-      Online<span class="hidden sm:inline">{devices.ip ? ` · LAN ${devices.ip}` : ""}</span>
+      Online<span class="hidden sm:inline">{devices.ip ? ` · LAN ${devices.ip}${devices.me ? `:${devices.me.port}` : ""}` : ""}</span>
     </span>
     <span class="label hidden rounded-full bg-ink px-6 py-3 whitespace-nowrap text-white sm:inline md:px-8">
       {devices.me ? `${devices.me.name} · ${osLabel(devices.me.os)}` : "…"}

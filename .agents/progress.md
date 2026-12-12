@@ -28,6 +28,12 @@
 
 ## Log sesi
 
+### 2026-12-12 — tampilkan alamat perangkat ini (branch `feat/show-own-address`)
+- `AddDevice.svelte`: baris "This device: `<ip>:<port>`" + tombol Copy (Home & sidebar), supaya user tahu
+  apa yang diketik di perangkat lain tanpa Tailscale. Port selalu ikut karena bisa bukan 53317 (`OPER_PORT`).
+- Header Home: `LAN <ip>` → `LAN <ip>:<port>`.
+- Catatan uji: peer di port 53399 = `fake_peer`, bukan app asli.
+
 ### 2026-12-12 — desain "OPER 2026" diterapkan (branch `feat/ui-oper-2026`)
 - Tema terang dari FigCraft: token warna di `app.css` (`brand`, `surface`, `line`, `ink`, …) + utilitas `label`
   (mono kapital). Font Jost/Inter/JetBrains Mono dari `@fontsource` (offline).
