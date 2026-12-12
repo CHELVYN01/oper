@@ -1,7 +1,8 @@
 name: Build apps
 
 # Builds installers for macOS / Windows / Linux. Run it manually from the Actions tab
-# ("Run workflow") or automatically on a v* tag push (e.g. v0.1.0). Output is under Artifacts.
+# ("Run workflow") or automatically on a v* tag push (e.g. v0.1.0). Output is under Artifacts;
+# a v* tag also publishes the installers as a GitHub Release (job `release`).
 on:
   workflow_dispatch:
   push:
@@ -93,3 +94,33 @@ jobs:
           path: ${{ matrix.paths }}
           if-no-files-found: error
           retention-days: 14
+
+  # On a v* tag: publish every installer (plus SHA256SUMS.txt) as a GitHub pre-release.
+  release:
+    name: Publish release
+    needs: bundle
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Flatten and checksum
+        run: |
+          mkdir upload
+          find dist -type f -exec cp {} upload/ \;
+          cd upload && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" upload/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Oper $GITHUB_REF_NAME" \
+            --generate-notes \
+            --prerelease
