@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use rustls::pki_types::ServerName;
 use serde::Serialize;
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Semaphore, mpsc, oneshot};
 use tokio_rustls::{TlsAcceptor, TlsConnector};
@@ -704,7 +704,14 @@ impl Node {
     }
 }
 
+/// Berapa lama menunggu sisa data lawan bicara sebelum menutup koneksi pairing yang gagal.
+const PAIR_LINGER: Duration = Duration::from_secs(1);
+
 /// Tunggu jawaban user lokal dan `pair_confirm` lawan bicara (urutan bebas).
+///
+/// Saat gagal, koneksi ditutup dengan rapi (close_notify, lalu tunggu sebentar jawaban lawan)
+/// supaya `pair_confirm { ok: false }` kita sampai. Bila socket ditutup selagi data lawan
+/// belum dibaca, OS (terutama macOS) mengirim RST dan lawan kehilangan pesan penolakan.
 async fn confirm<S: AsyncRead + AsyncWrite + Unpin>(
     stream: S,
     mut local: oneshot::Receiver<bool>,
@@ -719,12 +726,29 @@ async fn confirm<S: AsyncRead + AsyncWrite + Unpin>(
         tokio::select! {
             _ = &mut deadline => {
                 let _ = write_message(&mut wr, &Message::PairConfirm { ok: false }).await;
+                let _ = wr.shutdown().await;
+                if !theirs_ok {
+                    let _ = tokio::time::timeout(PAIR_LINGER, &mut theirs).await;
+                }
                 return Err(HandshakeError::Timeout);
             }
             answer = &mut local, if !mine_ok => {
                 let ok = answer.unwrap_or(false);
-                write_message(&mut wr, &Message::PairConfirm { ok }).await?;
+                if let Err(e) = write_message(&mut wr, &Message::PairConfirm { ok }).await {
+                    // Lawan mungkin sudah menolak lalu menutup; utamakan jawabannya bila masih terbaca.
+                    if !theirs_ok
+                        && let Ok(Ok(Frame::Control(Message::PairConfirm { ok: false }))) =
+                            tokio::time::timeout(PAIR_LINGER, &mut theirs).await
+                    {
+                        return Err(HandshakeError::DeclinedByPeer);
+                    }
+                    return Err(e.into());
+                }
                 if !ok {
+                    let _ = wr.shutdown().await;
+                    if !theirs_ok {
+                        let _ = tokio::time::timeout(PAIR_LINGER, &mut theirs).await;
+                    }
                     return Err(HandshakeError::Declined);
                 }
                 mine_ok = true;
