@@ -1,16 +1,16 @@
 @AGENTS.md
 
-## Khusus Claude Code
+## Claude Code specifics
 
-- User OS: Fedora (pakai `dnf`, `firewalld`). Firewall perlu port 53317/tcp + service mdns.
-  Cek: `scripts/firewall-linux.sh` (tanpa argumen = hanya cek). Jangan jalankan `--apply` tanpa izin user.
-- Uji discovery di satu mesin: jalankan app, lalu `cd src-tauri && cargo run --example fake_peer -- "Nama"`.
-  Uji tambah manual: masukkan `127.0.0.1:53399` (fake_peer menjalankan listener Oper di port itu → online + nama asli).
-  Peer palsu muncul di sidebar; tekan Enter untuk pamit. Saat pipe stdin, jangan dari `/dev/null` (langsung keluar).
-- Uji pairing: jalankan fake_peer, tambah `127.0.0.1:53399`, tekan **Pair** di app → kode muncul di app
-  dan di terminal fake_peer (fake_peer setuju otomatis), lalu tekan "Codes match" di app.
-  Setelah paired, kirim chat → fake_peer membalas `echo: …`. Kirim file (📎 / drag & drop) →
-  fake_peer menerima otomatis ke `/tmp/oper-fake-<nama>/downloads`.
-- App kedua di mesin yang sama: `OPER_PORT=53320 npm run tauri dev` (port beda).
-- Cek TLS app asli: `echo | openssl s_client -connect 127.0.0.1:53317 -tls1_3` (harus X25519MLKEM768;
-  `-tls1_2` harus ditolak).
+- The maintainer's OS is Fedora (`dnf`, `firewalld`). The firewall needs port 53317/tcp + the mdns service.
+  Check with `scripts/firewall-linux.sh` (no argument = check only). Never run `--apply` without the user's permission.
+- Test discovery on one machine: run the app, then `cd src-tauri && cargo run --example fake_peer -- "Name"`.
+  Test manual add: enter `127.0.0.1:53399` (fake_peer runs an Oper listener on that port → online + real name).
+  The fake peer shows up in the device list; press Enter to say goodbye. When piping stdin, don't use `/dev/null` (it exits right away).
+- Test pairing: run fake_peer, add `127.0.0.1:53399`, press **Pair** in the app → the code appears in the app
+  and in fake_peer's terminal (fake_peer agrees automatically), then press "Codes match" in the app.
+  Once paired, send a chat → fake_peer replies `echo: …`. Send files (Send file / drag & drop) →
+  fake_peer accepts them automatically into `/tmp/oper-fake-<name>/downloads`.
+- A second app on the same machine: `OPER_PORT=53320 npm run tauri dev` (different port).
+- Check the real app's TLS: `echo | openssl s_client -connect 127.0.0.1:53317 -tls1_3` (must be X25519MLKEM768;
+  `-tls1_2` must be rejected).

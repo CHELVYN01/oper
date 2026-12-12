@@ -4,13 +4,13 @@ import { EVT_DEVICES_UPDATED, type DeviceInfo, type Peer } from "#lib/types.ts";
 
 class DevicesStore {
   me = $state<DeviceInfo | null>(null);
-  /** IP LAN perangkat ini (null bila tidak terdeteksi). */
+  /** This device's LAN IP (null if not detected). */
   ip = $state<string | null>(null);
   peers = $state<Peer[]>([]);
   selectedId = $state<string | null>(null);
   selected = $derived(this.peers.find((p) => p.id === this.selectedId) ?? null);
 
-  /** Muat data awal + dengarkan perubahan. Kembalikan fungsi unsubscribe. */
+  /** Load initial data + listen for changes. Returns an unsubscribe function. */
   async init(): Promise<() => void> {
     const unlisten = await listen<Peer[]>(EVT_DEVICES_UPDATED, (e) => {
       this.peers = e.payload;
@@ -23,7 +23,7 @@ class DevicesStore {
     return unlisten;
   }
 
-  /** Tambah perangkat manual. Melempar pesan error siap tampil. */
+  /** Add a manual device. Throws a display-ready error message. */
   async add(input: string): Promise<Peer> {
     const peer = await invoke<Peer>("add_device", { input });
     this.selectedId = peer.id;

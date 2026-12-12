@@ -1,70 +1,70 @@
-# Protokol
+# Protocol
 
-Sumber kebenaran kode: `src-tauri/src/net/protocol.rs`. **Update keduanya bersamaan.**
+Source of truth in code: `src-tauri/src/net/protocol.rs`. **Update both together.**
 
-- Transport: TCP (port default **53317**), **selalu TLS 1.3 mutual** (kedua sisi punya sertifikat perangkat).
-- Framing (`net/frame.rs`): `[u32 BE len][u8 kind][payload]`, `len` = 1 + panjang payload.
-  `kind 0` = JSON `Message`, `kind 1` = data biner (isi file setelah `file_chunk`).
-  Payload maks **4 MiB** (`MAX_FRAME_LEN`); panjang dicek sebelum alokasi.
-- Versi protokol: `PROTOCOL_VERSION = 1` di `hello.proto`. Beda → koneksi ditolak.
-- JSON memakai tag `type` dengan nama snake_case.
-- **Tanpa batas ukuran**: chunk 1 MiB, ditulis langsung ke `<nama>.part`, tidak pernah dimuat utuh ke memori.
+- Transport: TCP (default port **53317**), **always mutual TLS 1.3** (both sides hold a device certificate).
+- Framing (`net/frame.rs`): `[u32 BE len][u8 kind][payload]`, `len` = 1 + payload length.
+  `kind 0` = JSON `Message`, `kind 1` = binary data (file contents after `file_chunk`).
+  Max payload **4 MiB** (`MAX_FRAME_LEN`); the length is checked before allocating.
+- Protocol version: `PROTOCOL_VERSION = 1` in `hello.proto`. Mismatch → connection rejected.
+- JSON uses a `type` tag with snake_case names.
+- **No size limit**: 1 MiB chunks, written straight to `<name>.part`, never loaded whole into memory.
 
-| `type` | Field | Arah | Keterangan |
+| `type` | Fields | Direction | Notes |
 |---|---|---|---|
-| `hello` | `proto`, `id`, `name`, `os`, `version` | dua arah | Wajib jadi pesan pertama |
-| `pair_request` | — | A → B | Minta pairing. Kode **tidak** dikirim |
-| `pair_confirm` | `ok` | dua arah | Jawaban user masing-masing sisi |
-| `chat` | `text`, `format`, `lang?`, `ts` | dua arah | `format`: `text` \| `code`; `ts` = epoch ms |
-| `file_offer` | `transfer`, `kind`, `entries[{path,size}]`, `total` | pengirim → penerima | Memicu kartu Accept/Decline |
-| `file_accept` | `transfer`, `resume_from[]` | penerima → pengirim | Offset per entri (0 = baru) |
-| `file_reject` | `transfer`, `reason` | penerima → pengirim | `declined` \| `no_space` |
-| `file_chunk` | `transfer`, `index`, `offset` + data biner | pengirim → penerima | |
-| `file_done` | `transfer`, `index`, `blake3` | pengirim → penerima | Hash hex per entri |
-| `transfer_pause` | `transfer` | dua arah | |
-| `transfer_resume` | `transfer`, `resume_from[]` | dua arah | Juga dipakai setelah koneksi pulih |
-| `transfer_cancel` | `transfer` | dua arah | Penerima menghapus `.part` |
-| `transfer_complete` | `transfer` | penerima → pengirim | Semua file tersimpan & BLAKE3 cocok |
+| `hello` | `proto`, `id`, `name`, `os`, `version` | both | Must be the first message |
+| `pair_request` | — | A → B | Request pairing. The code is **not** sent |
+| `pair_confirm` | `ok` | both | Each side's user answer |
+| `chat` | `text`, `format`, `lang?`, `ts` | both | `format`: `text` \| `code`; `ts` = epoch ms |
+| `file_offer` | `transfer`, `kind`, `entries[{path,size}]`, `total` | sender → receiver | Triggers the Accept/Decline card |
+| `file_accept` | `transfer`, `resume_from[]` | receiver → sender | Offset per entry (0 = new) |
+| `file_reject` | `transfer`, `reason` | receiver → sender | `declined` \| `no_space` |
+| `file_chunk` | `transfer`, `index`, `offset` + binary data | sender → receiver | |
+| `file_done` | `transfer`, `index`, `blake3` | sender → receiver | Hex hash per entry |
+| `transfer_pause` | `transfer` | both | |
+| `transfer_resume` | `transfer`, `resume_from[]` | both | Also used after a connection recovers |
+| `transfer_cancel` | `transfer` | both | The receiver deletes its `.part` files |
+| `transfer_complete` | `transfer` | receiver → sender | All files saved & BLAKE3 matches |
 
 `kind`: `files` \| `folder` \| `media` \| `clipboard`.
 
-## Aturan entri & path
+## Entry & path rules
 
-- `path` relatif, pemisah `/`, contoh `project-oper/src/main.rs`.
-- Penerima **wajib** menolak path absolut, `..`, komponen kosong, dan nama terlarang Windows
-  (`CON`, `NUL`, …, karakter `<>:"|?*`). Bila nama bentrok → tambahkan ` (1)`, ` (2)`, …
-- Sebelum `file_accept`: cek ruang disk ≥ `total` − yang sudah ada di `.part`; kalau kurang → `file_reject{no_space}`.
-- `.part` di-rename ke nama final hanya setelah BLAKE3 cocok.
+- `path` is relative with `/` separators, e.g. `project-oper/src/main.rs`.
+- The receiver **must** reject absolute paths, `..`, empty components, and names forbidden on Windows
+  (`CON`, `NUL`, …, characters `<>:"|?*`). On a name clash → append ` (1)`, ` (2)`, …
+- Before `file_accept`: check free disk space ≥ `total` − what's already in `.part`; if short → `file_reject{no_space}`.
+- A `.part` file is renamed to its final name only after BLAKE3 matches.
 
-## Alur kirim file (`net/transfer.rs`)
+## File transfer flow (`net/transfer.rs`)
 
-1. Pengirim membuka **koneksi TLS baru** ke perangkat tepercaya (bukan sesi chat → chat tidak
-   tertahan file besar). Pesan pertama setelah `hello` = `file_offer` (server memutuskan jenis
-   koneksi dari pesan pertama; maks 5 dtk).
-2. Penerima memvalidasi (`validate_offer`): 1–10 000 entri, path sesuai aturan di atas, tidak ada
-   duplikat (tanpa beda huruf besar/kecil), file tidak sekaligus folder entri lain, jumlah ukuran
-   == `total` (tanpa overflow). Gagal → `file_reject{declined}`, tidak tampil di UI.
-3. Maks **8 tawaran** menunggu jawaban sekaligus; lebih → `file_reject` langsung.
-4. UI menampilkan kartu **Accept / Decline** (batas 5 menit). Sebelum Accept, pesan apa pun dari
-   pengirim selain batal = pelanggaran → transfer gagal.
-5. Accept → cek ruang disk (`total` + 64 MiB sisa) → `file_accept{resume_from: [0,…]}` atau `file_reject{no_space}`.
-6. Pengirim stream tiap file: `file_chunk{index, offset}` + **satu** frame data (≤ 1 MiB), lalu
-   `file_done{index, blake3}`. Chunk harus berurutan (`offset` = byte yang sudah diterima) dan tidak
-   boleh melebihi ukuran yang ditawarkan.
-7. Penerima menulis ke `Downloads/.oper-<transfer>-<i>.part` (`create_new`, tidak pernah menimpa),
-   menghitung BLAKE3 sambil jalan. Ukuran & hash cocok → rename ke nama final (bentrok → ` (1)`).
-8. Semua selesai → `transfer_complete`. Gagal / batal → `transfer_cancel`, `.part` dihapus.
-   Pengirim baru menyatakan sukses setelah `transfer_complete` (maks 60 dtk).
+1. The sender opens a **new TLS connection** to the trusted device (not the chat session → chat is never
+   held up by large files). The first message after `hello` is `file_offer` (the server decides the
+   connection type from the first message; max 5 s).
+2. The receiver validates it (`validate_offer`): 1–10,000 entries, paths follow the rules above, no
+   duplicates (case-insensitive), a file is never also the folder of another entry, sizes sum to
+   `total` (no overflow). Failure → `file_reject{declined}`, nothing shown in the UI.
+3. At most **8 offers** wait for an answer at once; more → immediate `file_reject`.
+4. The UI shows an **Accept / Decline** card (5-minute limit). Before Accept, any message from the
+   sender other than cancel is a violation → the transfer fails.
+5. Accept → check disk space (`total` + 64 MiB left over) → `file_accept{resume_from: [0,…]}` or `file_reject{no_space}`.
+6. The sender streams each file: `file_chunk{index, offset}` + **one** data frame (≤ 1 MiB), then
+   `file_done{index, blake3}`. Chunks must be in order (`offset` = bytes received so far) and may not
+   exceed the offered size.
+7. The receiver writes to `Downloads/.oper-<transfer>-<i>.part` (`create_new`, never overwrites),
+   hashing BLAKE3 on the fly. Size & hash match → rename to the final name (clash → ` (1)`).
+8. All done → `transfer_complete`. Failure / cancel → `transfer_cancel`, `.part` files deleted.
+   The sender reports success only after `transfer_complete` (max 60 s).
 
-Belum ada: resume (Tahap 1b) — koneksi putus = gagal, kirim ulang dari awal.
+Not yet: resume (Stage 1b) — a dropped connection = failure, send again from the start.
 
-## Resume (Tahap 1b, belum diimplementasi)
+## Resume (Stage 1b, not implemented yet)
 
-1. Koneksi putus → kedua sisi menandai transfer `paused` (bukan gagal). `.part` disimpan.
-2. Saat tersambung lagi, penerima mengirim `transfer_resume` dengan ukuran `.part` tiap entri.
-3. Pengirim lanjut dari offset itu. Hash BLAKE3 dihitung ulang atas seluruh file saat selesai.
+1. Connection drops → both sides mark the transfer `paused` (not failed). `.part` files are kept.
+2. When reconnected, the receiver sends `transfer_resume` with each entry's `.part` size.
+3. The sender continues from that offset. BLAKE3 is recomputed over the whole file at the end.
 
-## Contoh
+## Examples
 
 ```json
 {"type":"chat","text":"sudo firewall-cmd --add-port=53317/tcp","format":"code","lang":"bash","ts":1797050099164}
@@ -75,39 +75,41 @@ Belum ada: resume (Tahap 1b) — koneksi putus = gagal, kirim ulang dari awal.
 
 ## Handshake (`net/session.rs`)
 
-0. TCP → **TLS 1.3** (aws-lc-rs, pertukaran kunci X25519MLKEM768). Kedua sisi wajib menunjukkan
-   sertifikat perangkat (self-signed, `identity.crt.der`). Tanda tangan handshake diverifikasi;
-   tidak ada CA — kepercayaan lewat sidik jari (SHA-256 sertifikat).
-1. Klien kirim `hello`.
-2. Server menunggu maks **5 dtk** (TLS + `hello`). Pesan pertama harus `hello`, `proto` sama,
-   `id` bukan milik sendiri. `name`/`os`/`version` dibersihkan.
-3. Server balas `hello`; klien memvalidasi dengan aturan yang sama.
-4. Kedua sisi cek `trusted_peers.json` dengan `(id, sidik jari lawan)`:
-   - cocok → **tepercaya** → **sesi** (lihat bawah);
-   - `id` dikenal, sidik jari beda → **tolak** (peniru / identitas berubah → "Forget" lalu pairing ulang);
-   - belum dikenal → server hanya menerima `pair_request` (maks 5 dtk), selain itu tutup.
+0. TCP → **TLS 1.3** (aws-lc-rs, X25519MLKEM768 key exchange). Both sides must present their
+   device certificate (self-signed, `identity.crt.der`). The handshake signature is verified;
+   there is no CA — trust comes from the fingerprint (SHA-256 of the certificate).
+1. The client sends `hello`.
+2. The server waits at most **5 s** (TLS + `hello`). The first message must be `hello` with the same
+   `proto` and an `id` that isn't its own. `name`/`os`/`version` are sanitized.
+3. The server replies with `hello`; the client validates it with the same rules.
+4. Both sides check `trusted_peers.json` with `(id, peer fingerprint)`:
+   - match → **trusted** → **session** (see below);
+   - known `id`, different fingerprint → **reject** (impostor / identity changed → "Forget" and pair again);
+   - unknown → the server only accepts `pair_request` (max 5 s), otherwise it closes.
 
-Server membatasi **64 koneksi bersamaan**; kelebihan langsung ditutup.
+The server allows **64 concurrent connections**; extra ones are closed immediately.
 
 ## Pairing
 
-1. A kirim `pair_request`. Kedua sisi menghitung sendiri kode 6 digit:
-   `SHA-256("oper-pairing-v1\0" ‖ fp_kecil ‖ "\0" ‖ fp_besar)[0..4] mod 1_000_000`,
-   fp = sidik jari sertifikat yang **terlihat di sesi TLS ini**. Penyusup di tengah (MITM) punya
-   sertifikat sendiri → kode di kedua layar berbeda.
-2. Kedua layar menampilkan kode + nama. User membandingkan, lalu **Codes match** / **Cancel**.
-3. Masing-masing sisi kirim `pair_confirm {ok}` sesuai jawaban user lokalnya.
-4. Hanya bila **jawaban sendiri dan lawan sama-sama `ok`**, sisi itu menyimpan `(id, nama, sidik jari)`.
-5. Batas: 60 dtk untuk menjawab; hanya **satu prompt pairing masuk** sekaligus — permintaan lain
-   langsung dibalas `pair_confirm {ok:false}`.
-`version` = versi app, hanya informasi; kompatibilitas ditentukan `proto`.
+1. A sends `pair_request`. Each side computes the 6-digit code on its own:
+   `SHA-256("oper-pairing-v1\0" ‖ fp_low ‖ "\0" ‖ fp_high)[0..4] mod 1_000_000`,
+   fp = the certificate fingerprints **seen in this TLS session**. A man in the middle (MITM) has
+   its own certificate → the codes on the two screens differ.
+2. Both screens show the code + name. The users compare, then press **Codes match** / **Cancel**.
+3. Each side sends `pair_confirm {ok}` according to its local user's answer.
+4. Only if **its own answer and the peer's answer are both `ok`** does a side store `(id, name, fingerprint)`.
+5. Limits: 60 s to answer; only **one incoming pairing prompt** at a time — other requests get an
+   immediate `pair_confirm {ok:false}`.
+   On failure the connection is closed cleanly (close_notify + wait up to 1 s for the peer's answer).
 
-## Sesi (perangkat tepercaya)
+`version` = app version, informational only; compatibility is decided by `proto`.
 
-- Koneksi TLS tetap terbuka; **kedua arah** boleh mengirim. Satu sesi per perangkat (yang terbaru dipakai).
-- Pengirim memakai sesi yang ada; bila belum ada / putus → sambung ulang ke alamat yang dikenal.
-- `chat`: `text` maks **65 536 karakter** (lebih panjang → kirim sebagai file, Tahap 1b), harus ada isi.
-  Penerima membuang karakter kontrol kecuali `\n`/`\t`; bidi dibiarkan (teks RTL sah; UI merender teks, bukan HTML).
-  `ts` dari pengirim **diabaikan** — UI memakai waktu terima lokal. `lang` dibersihkan, maks 32 karakter.
-- Maks **30 pesan/detik** per sesi; lewat batas → sesi diputus.
-- Frame data & pesan yang belum dikenal di dalam sesi diabaikan (kompatibilitas ke depan).
+## Session (trusted devices)
+
+- The TLS connection stays open; **both directions** may send. One session per device (the newest wins).
+- The sender uses the existing session; if there is none / it dropped → reconnect to a known address.
+- `chat`: `text` max **65,536 characters** (longer → send as a file, Stage 1b), must not be empty.
+  The receiver strips control characters except `\n`/`\t`; bidi is kept (RTL text is legitimate; the UI renders text, not HTML).
+  The sender's `ts` is **ignored** — the UI uses the local receive time. `lang` is sanitized, max 32 characters.
+- At most **30 messages/second** per session; over the limit → the session is dropped.
+- Data frames & unknown messages inside a session are ignored (forward compatibility).

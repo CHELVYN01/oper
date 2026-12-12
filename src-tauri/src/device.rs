@@ -1,11 +1,11 @@
-//! Identitas perangkat lokal.
+//! Local device identity.
 
 use std::path::Path;
 
 use serde::Serialize;
 use uuid::Uuid;
 
-/// Port default listener Oper.
+/// Default port of the Oper listener.
 pub const DEFAULT_PORT: u16 = 53317;
 
 #[derive(Debug, Clone, Serialize)]
@@ -18,9 +18,9 @@ pub struct DeviceInfo {
 }
 
 impl DeviceInfo {
-    /// Info perangkat ini. `data_dir` dipakai untuk menyimpan ID tetap.
+    /// This device's info. `data_dir` is used to store a stable ID.
     ///
-    /// Override untuk pengujian: `OPER_NAME`, `OPER_PORT`.
+    /// Overrides for testing: `OPER_NAME`, `OPER_PORT`.
     pub fn local(data_dir: &Path) -> Self {
         let name = std::env::var("OPER_NAME").ok().unwrap_or_else(|| {
             hostname::get()
@@ -48,8 +48,8 @@ impl DeviceInfo {
     }
 }
 
-/// Nama host → nama tampilan yang ramah: buang domain (`CJs-MacBook-Air.local` → `CJs-MacBook-Air`,
-/// `laptop.lan` → `laptop`). Alamat IP dibiarkan utuh.
+/// Host name → friendly display name: drop the domain (`CJs-MacBook-Air.local` → `CJs-MacBook-Air`,
+/// `laptop.lan` → `laptop`). IP addresses are kept as is.
 pub fn friendly_name(host: &str) -> String {
     let host = host.trim().trim_end_matches('.');
     if host.parse::<std::net::IpAddr>().is_ok() {
@@ -58,8 +58,8 @@ pub fn friendly_name(host: &str) -> String {
     host.split('.').next().unwrap_or(host).to_string()
 }
 
-/// Baca ID perangkat dari `data_dir/device_id`, atau buat baru bila belum ada.
-/// Bila gagal menulis, tetap kembalikan ID baru (hanya berlaku sesi ini).
+/// Read the device ID from `data_dir/device_id`, or create one if missing.
+/// If writing fails, still return the new ID (valid for this session only).
 pub fn load_or_create_id(data_dir: &Path) -> String {
     let path = data_dir.join("device_id");
     if let Ok(id) = std::fs::read_to_string(&path) {

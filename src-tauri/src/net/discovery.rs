@@ -1,6 +1,6 @@
-//! Discovery perangkat di LAN via mDNS (`_oper._tcp.local.`).
+//! LAN device discovery via mDNS (`_oper._tcp.local.`).
 //!
-//! Tidak bergantung pada Tauri: perubahan daftar perangkat dikirim lewat callback.
+//! Independent of Tauri: device list changes are delivered through a callback.
 
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -15,24 +15,24 @@ use crate::net::sanitize::clean;
 
 pub const SERVICE_TYPE: &str = "_oper._tcp.local.";
 
-/// Batas panjang field dari TXT record. Data mDNS datang dari siapa pun di jaringan,
-/// jadi diperlakukan sebagai input tak tepercaya.
+/// Length limits for TXT record fields. mDNS data comes from anyone on the network,
+/// so it is treated as untrusted input.
 pub const MAX_NAME_CHARS: usize = 64;
 pub const MAX_META_CHARS: usize = 16;
 
-/// Cara perangkat ditemukan.
+/// How a device was found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Via {
-    /// Ditemukan otomatis lewat mDNS.
+    /// Found automatically via mDNS.
     Lan,
-    /// Ditambahkan manual (IP / nama host).
+    /// Added manually (IP / host name).
     Manual,
-    /// Ditambahkan manual, alamatnya milik Tailscale (100.64.0.0/10, `*.ts.net`).
+    /// Added manually, address belongs to Tailscale (100.64.0.0/10, `*.ts.net`).
     Tailscale,
 }
 
-/// Perangkat lain yang terlihat.
+/// Another visible device.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Peer {
     pub id: String,
@@ -42,25 +42,25 @@ pub struct Peer {
     pub addrs: Vec<String>,
     pub port: u16,
     pub via: Via,
-    /// Untuk `lan`: selalu `true` (masih mengumumkan diri).
-    /// Untuk manual: port Oper bisa dijangkau saat terakhir dicek.
+    /// For `lan`: always `true` (still announcing itself).
+    /// For manual: Oper's port was reachable at the last check.
     pub online: bool,
-    /// UUID perangkat (dari mDNS atau `hello`). `None` = belum pernah tersambung.
+    /// Device UUID (from mDNS or `hello`). `None` = never connected.
     pub device_id: Option<String>,
-    /// Sudah dipairing (sertifikatnya tersimpan sebagai tepercaya).
+    /// Paired (its certificate is stored as trusted).
     pub paired: bool,
 }
 
 impl Peer {
-    /// Ubah hasil resolve mDNS menjadi `Peer`.
-    /// `None` bila `id` bukan UUID atau belum ada alamat IP yang bisa dipakai.
-    /// Field teks dibersihkan dari karakter kontrol dan dipotong panjangnya.
+    /// Turn an mDNS resolve result into a `Peer`.
+    /// `None` if `id` is not a UUID or there is no usable IP address yet.
+    /// Text fields are stripped of control characters and length-limited.
     pub fn from_service(info: &ServiceInfo) -> Option<Self> {
         let id = uuid::Uuid::parse_str(info.get_property_val_str("id")?)
             .ok()?
             .to_string();
         let mut addrs: Vec<IpAddr> = info.get_addresses().iter().copied().collect();
-        // IPv4 dulu, lalu IPv6; abaikan link-local IPv6 (butuh scope id).
+        // IPv4 first, then IPv6; skip link-local IPv6 (needs a scope id).
         addrs.retain(|a| match a {
             IpAddr::V4(_) => true,
             IpAddr::V6(v6) => (v6.segments()[0] & 0xffc0) != 0xfe80,
@@ -89,8 +89,8 @@ impl Peer {
 
 type PeerMap = Arc<Mutex<HashMap<String, Peer>>>;
 
-/// Handle discovery yang sedang berjalan. Saat di-drop, perangkat ini
-/// mengumumkan "pamit" sehingga hilang dari daftar perangkat lain.
+/// Handle of the running discovery. When dropped, this device
+/// announces "goodbye" so it disappears from other devices' lists.
 pub struct Discovery {
     daemon: ServiceDaemon,
     fullname: String,
@@ -98,8 +98,8 @@ pub struct Discovery {
 }
 
 impl Discovery {
-    /// Mulai advertise perangkat ini dan cari perangkat lain.
-    /// `on_change` dipanggil (dari thread latar) setiap daftar berubah.
+    /// Start advertising this device and browsing for others.
+    /// `on_change` is called (from a background thread) whenever the list changes.
     pub fn start<F>(local: &DeviceInfo, on_change: F) -> Result<Self, OperError>
     where
         F: Fn(Vec<Peer>) + Send + 'static,
@@ -112,7 +112,7 @@ impl Discovery {
             ("os", local.os.as_str()),
             ("ver", local.version.as_str()),
         ];
-        // Instance & host name memakai ID agar unik walau nama perangkat sama.
+        // Instance & host names use the ID so they stay unique even with equal device names.
         let host = format!("oper-{}.local.", local.id);
         let service = ServiceInfo::new(SERVICE_TYPE, &local.id, &host, "", local.port, &props[..])?
             .enable_addr_auto();
@@ -155,7 +155,7 @@ impl Discovery {
         })
     }
 
-    /// Daftar perangkat saat ini, urut nama.
+    /// Current devices, sorted by name.
     pub fn peers(&self) -> Vec<Peer> {
         snapshot(&self.peers)
     }
@@ -216,7 +216,7 @@ mod tests {
 
     #[test]
     fn peer_without_id_is_ignored() {
-        let info = service(&[("name", "Asing")], "192.168.1.9");
+        let info = service(&[("name", "Stranger")], "192.168.1.9");
         assert!(Peer::from_service(&info).is_none());
     }
 

@@ -1,4 +1,4 @@
-//! Oper core — penghubung peer-to-peer untuk chat & file.
+//! Oper core — peer-to-peer link for chat & files.
 
 pub mod device;
 pub mod error;
@@ -15,13 +15,13 @@ use net::session::{self, HandshakeError, ListenerConfig, Node, NodeEvent};
 use net::trust::TrustStore;
 use tauri::{AppHandle, Emitter, Manager};
 
-/// Event ke UI saat daftar perangkat berubah. Payload: `Vec<Peer>` (LAN + manual).
+/// Event to the UI when the device list changes. Payload: `Vec<Peer>` (LAN + manual).
 pub const EVT_DEVICES_UPDATED: &str = "devices://updated";
-/// Event pairing. Payload: `NodeEvent` (`pair_prompt` / `pair_done`).
+/// Pairing event. Payload: `NodeEvent` (`pair_prompt` / `pair_done`).
 pub const EVT_PAIR: &str = "pair://event";
-/// Chat masuk. Payload: `NodeEvent::Chat`.
+/// Incoming chat. Payload: `NodeEvent::Chat`.
 pub const EVT_CHAT: &str = "chat://message";
-/// Kiriman file. Payload: `NodeEvent::{FileOffer, TransferOutgoing, TransferProgress, TransferDone}`.
+/// File transfers. Payload: `NodeEvent::{FileOffer, TransferOutgoing, TransferProgress, TransferDone}`.
 pub const EVT_TRANSFER: &str = "transfer://event";
 
 struct AppState {
@@ -31,7 +31,7 @@ struct AppState {
 }
 
 impl AppState {
-    /// Perangkat LAN (urut nama) lalu perangkat manual, satu entri per perangkat.
+    /// LAN devices (sorted by name), then manual devices, one entry per device.
     fn all_peers(&self) -> Vec<Peer> {
         let mut peers = self.discovery_and_manual();
         for p in &mut peers {
@@ -43,7 +43,7 @@ impl AppState {
         dedup_peers(peers)
     }
 
-    /// Tanpa dedup (untuk mencari semua alamat).
+    /// Without dedup (to find every address).
     fn discovery_and_manual(&self) -> Vec<Peer> {
         let mut peers = self
             .discovery
@@ -55,7 +55,7 @@ impl AppState {
         peers
     }
 
-    /// Semua alamat yang dikenal untuk perangkat `device_id` (LAN + manual).
+    /// Every known address for device `device_id` (LAN + manual).
     async fn addrs_of(&self, device_id: &str) -> Vec<std::net::SocketAddr> {
         let mut candidates = self.discovery_and_manual();
         candidates.retain(|p| p.device_id.as_deref() == Some(device_id));
@@ -75,9 +75,9 @@ impl AppState {
     }
 }
 
-/// Satu perangkat bisa terlihat lewat LAN dan sebagai perangkat manual. Tampilkan sekali:
-/// pilih yang online; bila sama-sama online, entri yang datang belakangan (manual —
-/// dipilih user dan bisa dihapus).
+/// One device can be seen over LAN and as a manual device. Show it once:
+/// prefer the online one; if both are online, the later entry (manual — chosen
+/// by the user and removable).
 fn dedup_peers(peers: Vec<Peer>) -> Vec<Peer> {
     let mut out: Vec<Peer> = Vec::with_capacity(peers.len());
     for p in peers {
@@ -100,7 +100,7 @@ fn emit_devices(app: &AppHandle) {
     }
 }
 
-/// Cek status satu perangkat manual, kirim event bila berubah.
+/// Check the status of one manual device; emit an event if it changed.
 async fn probe_and_emit(app: &AppHandle, manual: &ManualPeers, target: &Target) {
     let Some(node) = app.try_state::<AppState>().map(|s| s.node.clone()) else {
         return;
@@ -111,22 +111,22 @@ async fn probe_and_emit(app: &AppHandle, manual: &ManualPeers, target: &Target) 
     }
 }
 
-/// Buka port Oper (TLS). Gagal bind (mis. port dipakai) hanya dicatat: discovery &
-/// perangkat manual tetap jalan, tapi perangkat lain tidak bisa menyambung ke sini.
+/// Open Oper's port (TLS). A bind failure (e.g. port in use) is only logged: discovery &
+/// manual devices keep working, but other devices cannot connect to this one.
 fn spawn_listener(node: Arc<Node>) {
     tauri::async_runtime::spawn(async move {
         let port = node.local.port;
         match session::bind(port).await {
             Ok(listener) => {
-                eprintln!("[oper] mendengarkan (TLS) di port {port}");
+                eprintln!("[oper] listening (TLS) on port {port}");
                 node.serve(listener).await;
             }
-            Err(e) => eprintln!("[oper] gagal membuka port {port}: {e}"),
+            Err(e) => eprintln!("[oper] failed to open port {port}: {e}"),
         }
     });
 }
 
-/// Loop latar: cek semua perangkat manual secara paralel setiap `PROBE_INTERVAL`.
+/// Background loop: probe all manual devices in parallel every `PROBE_INTERVAL`.
 fn spawn_probe_loop(app: AppHandle, manual: Arc<ManualPeers>) {
     tauri::async_runtime::spawn(async move {
         loop {
@@ -141,30 +141,30 @@ fn spawn_probe_loop(app: AppHandle, manual: Arc<ManualPeers>) {
     });
 }
 
-/// Info perangkat ini (header & pairing).
+/// This device's info (header & pairing).
 #[tauri::command]
 fn local_device(state: tauri::State<'_, AppState>) -> DeviceInfo {
     state.node.local.clone()
 }
 
-/// IP LAN utama perangkat ini (untuk ditampilkan di UI). Memakai `connect` UDP yang hanya
-/// memilih rute di OS — tidak ada paket yang dikirim.
+/// This device's main LAN IP (shown in the UI). Uses a UDP `connect`, which only
+/// asks the OS for a route — no packet is sent.
 #[tauri::command]
 fn local_ip() -> Option<String> {
     let s = std::net::UdpSocket::bind(("0.0.0.0", 0)).ok()?;
-    s.connect(("192.0.2.1", 9)).ok()?; // TEST-NET-1, tidak pernah dihubungi
+    s.connect(("192.0.2.1", 9)).ok()?; // TEST-NET-1, never contacted
     let ip = s.local_addr().ok()?.ip();
     (!ip.is_unspecified() && !ip.is_loopback()).then(|| ip.to_string())
 }
 
-/// Daftar perangkat yang terlihat saat ini (LAN + manual).
+/// Devices currently visible (LAN + manual).
 #[tauri::command]
 fn list_devices(state: tauri::State<'_, AppState>) -> Vec<Peer> {
     state.all_peers()
 }
 
-/// Tambah perangkat manual dari input user (IP, `host:port`, nama MagicDNS).
-/// Langsung dicek statusnya. Error berupa pesan siap tampil (bahasa Inggris).
+/// Add a manual device from user input (IP, `host:port`, MagicDNS name).
+/// Its status is checked right away. Errors are display-ready messages (English).
 #[tauri::command]
 async fn add_device(app: AppHandle, input: String) -> Result<Peer, String> {
     let manual = app.state::<AppState>().manual.clone();
@@ -179,7 +179,7 @@ async fn add_device(app: AppHandle, input: String) -> Result<Peer, String> {
         .ok_or_else(|| "Device was removed".to_string())
 }
 
-/// Hapus perangkat manual berdasarkan id. `true` bila ada yang dihapus.
+/// Remove a manual device by id. `true` if something was removed.
 #[tauri::command]
 fn remove_device(app: AppHandle, id: String) -> bool {
     let removed = app.state::<AppState>().manual.remove(&id);
@@ -189,8 +189,8 @@ fn remove_device(app: AppHandle, id: String) -> bool {
     removed
 }
 
-/// Mulai pairing dengan perangkat `id` (dari daftar). Selesai setelah kedua pihak
-/// mengonfirmasi kode, menolak, atau waktu habis. Mengembalikan nama perangkat.
+/// Start pairing with device `id` (from the list). Finishes when both sides
+/// confirm the code, someone declines, or it times out. Returns the device name.
 #[tauri::command]
 async fn pair_device(app: AppHandle, id: String) -> Result<String, String> {
     let state = app.state::<AppState>();
@@ -208,7 +208,7 @@ async fn pair_device(app: AppHandle, id: String) -> Result<String, String> {
         for addr in addrs.take(4) {
             match node.pair(addr).await {
                 Ok(remote) => return Ok(remote.name),
-                // Belum tersambung → coba alamat lain. Selain itu: jawaban final.
+                // Not connected → try another address. Anything else is a final answer.
                 Err(
                     e @ (HandshakeError::Unreachable
                     | HandshakeError::Timeout
@@ -221,7 +221,7 @@ async fn pair_device(app: AppHandle, id: String) -> Result<String, String> {
     Err(last.to_string())
 }
 
-/// Kirim chat ke perangkat tepercaya. Mengembalikan waktu kirim (ms).
+/// Send a chat to a trusted device. Returns the send time (ms).
 #[tauri::command]
 async fn send_chat(
     app: AppHandle,
@@ -242,8 +242,8 @@ async fn send_chat(
         .map_err(|e| e.to_string())
 }
 
-/// Kirim file (path lokal dari dialog / drag & drop) ke perangkat tepercaya.
-/// Kembali segera dengan id transfer; progres lewat `transfer://event`.
+/// Send files (local paths from the dialog / drag & drop) to a trusted device.
+/// Returns immediately with the transfer id; progress via `transfer://event`.
 #[tauri::command]
 async fn send_files(
     app: AppHandle,
@@ -259,25 +259,25 @@ async fn send_files(
         .map_err(|e| e.to_string())
 }
 
-/// Accept / Decline kiriman masuk.
+/// Accept / Decline an incoming transfer.
 #[tauri::command]
 fn respond_offer(state: tauri::State<'_, AppState>, transfer: String, accept: bool) -> bool {
     state.node.respond_offer(&transfer, accept)
 }
 
-/// Batalkan transfer (masuk atau keluar).
+/// Cancel a transfer (incoming or outgoing).
 #[tauri::command]
 fn cancel_transfer(state: tauri::State<'_, AppState>, transfer: String) -> bool {
     state.node.cancel_transfer(&transfer)
 }
 
-/// Jawaban user atas prompt pairing (kode cocok → `true`).
+/// The user's answer to a pairing prompt (codes match → `true`).
 #[tauri::command]
 fn pair_respond(state: tauri::State<'_, AppState>, peer_id: String, accept: bool) -> bool {
     state.node.respond(&peer_id, accept)
 }
 
-/// Lupakan perangkat tepercaya (perlu pairing ulang).
+/// Forget a trusted device (pairing required again).
 #[tauri::command]
 fn forget_device(state: tauri::State<'_, AppState>, device_id: String) -> bool {
     state.node.forget(&device_id)
@@ -298,7 +298,7 @@ pub fn run() {
             let discovery = match Discovery::start(&local, move |_| emit_devices(&handle)) {
                 Ok(d) => Some(d),
                 Err(e) => {
-                    eprintln!("[oper] discovery gagal dimulai: {e}");
+                    eprintln!("[oper] discovery failed to start: {e}");
                     None
                 }
             };
@@ -327,7 +327,7 @@ pub fn run() {
                     }
                 },
             )?;
-            // File masuk langsung ke folder Downloads (cadangan: folder data app).
+            // Incoming files go straight to Downloads (fallback: the app data folder).
             let downloads = app
                 .path()
                 .download_dir()
@@ -357,10 +357,10 @@ pub fn run() {
             cancel_transfer
         ])
         .build(tauri::generate_context!())
-        .expect("gagal membangun Oper")
+        .expect("failed to build Oper")
         .run(|app, event| {
-            // Pamit dari jaringan saat app ditutup. Ambil handle dulu, lepas lock,
-            // baru drop — agar callback discovery tidak menunggu lock ini.
+            // Say goodbye on the network when the app closes. Take the handle first, release the lock,
+            // then drop — so discovery callbacks don't wait on this lock.
             if let tauri::RunEvent::Exit = event
                 && let Some(state) = app.try_state::<AppState>()
             {

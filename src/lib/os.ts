@@ -1,4 +1,4 @@
-/** Label OS untuk UI ("MACOS", "WINDOWS", …). */
+/** OS label for the UI ("macOS", "Windows", …). */
 export function osLabel(os: string): string {
   switch (os) {
     case "macos":

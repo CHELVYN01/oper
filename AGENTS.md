@@ -1,76 +1,84 @@
 # AGENTS.md — Oper
 
-Instruksi untuk semua AI agent (Codex, Claude Code, dll.) yang bekerja di repo ini.
-Claude Code membaca file ini lewat `CLAUDE.md`.
+Instructions for every AI agent (Codex, Claude Code, etc.) working in this repository.
+Claude Code reads this file through `CLAUDE.md`.
 
-## Tentang project
+## About the project
 
-**Oper** = "ShareIt versi sendiri": aplikasi chat + kirim file **langsung antar perangkat**
-(peer-to-peer), di LAN maupun lewat Tailscale. Target: Fedora, Windows, macOS, Android.
-Visi & roadmap lengkap: [`PLAN.md`](PLAN.md).
+**Oper** is a simple way to send anything between your own devices: chat and file transfer
+**directly device to device** (peer-to-peer) on the local network, with optional manual/Tailscale addresses.
+Targets: Linux (Fedora), Windows, macOS, Android. Built for non-technical users: open the app and
+your devices find each other.
+Vision & roadmap: [`PLAN.md`](PLAN.md).
 
-## Wajib dibaca sebelum mulai
+## Read before you start
 
-1. [`.agents/progress.md`](.agents/progress.md) — status terkini & tugas berikutnya
-2. [`.agents/architecture.md`](.agents/architecture.md) — struktur kode & alur data
-3. [`.agents/protocol.md`](.agents/protocol.md) — format pesan antar perangkat
-4. [`.agents/conventions.md`](.agents/conventions.md) — gaya kode & aturan
-5. [`.agents/decisions.md`](.agents/decisions.md) — keputusan yang sudah final (jangan dibuka ulang)
+1. [`.agents/progress.md`](.agents/progress.md) — current status & next task
+2. [`.agents/architecture.md`](.agents/architecture.md) — code structure & data flow
+3. [`.agents/protocol.md`](.agents/protocol.md) — message format between devices
+4. [`.agents/conventions.md`](.agents/conventions.md) — code style & rules
+5. [`.agents/decisions.md`](.agents/decisions.md) — final decisions (don't reopen them)
 
-## Prinsip yang tidak boleh dilanggar
+## Principles that must never be broken
 
-- **Tanpa server pusat, tanpa database.** Chat hanya di memori; file langsung ke folder Downloads penerima.
-- **File masuk selalu minta konfirmasi** (popup Terima/Tolak).
-- **Hanya perangkat yang sudah dipairing** yang boleh mengirim. Koneksi terenkripsi.
-- Satu codebase untuk semua platform — hindari kode khusus OS kecuali di balik `#[cfg(...)]`.
+- **No central server, no database.** Chat lives in memory only; files go straight to the receiver's Downloads folder.
+- **Incoming files always ask for confirmation** (Accept/Decline).
+- **Only paired devices** may send anything. Connections are encrypted (TLS 1.3).
+- One codebase for every platform — avoid OS-specific code unless behind `#[cfg(...)]`.
+- Keep it simple for non-technical users: no setup, no accounts, no configuration.
 
-## Perintah
+## Commands
 
 ```bash
-npm install                 # dependensi frontend
-npm run tauri dev           # jalankan app (desktop)
-npm run check               # cek tipe Svelte/TS
-npm run build               # build frontend
-cd src-tauri && cargo build # build core Rust
-cd src-tauri && cargo test  # test Rust
-cd src-tauri && cargo clippy -- -D warnings
+npm install                 # frontend dependencies
+npm run tauri dev           # run the app (desktop)
+npm run check               # Svelte/TS type check
+npm run build               # build the frontend
+cd src-tauri && cargo build # build the Rust core
+cd src-tauri && cargo test  # Rust tests (unit + pentest)
+cd src-tauri && cargo clippy --all-targets -- -D warnings
 ```
 
-Sebelum menyatakan tugas selesai: `cargo build`, `cargo test`, dan `npm run check` harus lolos.
+Before calling a task done: `cargo build`, `cargo test`, and `npm run check` must pass.
 
 ## Git & GitHub
 
-- Repo publik: `github.com/CHELVYN01/oper`. Branch `main` **terlindungi**: tidak bisa push langsung,
-  semua perubahan lewat pull request yang hanya bisa di-merge oleh pemilik (@CHELVYN01).
-- Kerja di branch baru (`feat/…`, `fix/…`, `docs/…`), lalu buka PR ke `main`. Jangan pernah merge sendiri.
-- Setiap PR menjalankan **CI** (build, fmt, clippy, test) dan **Security** (pentest suite, cargo/npm audit,
-  gitleaks, CodeQL). Keduanya harus hijau.
+- Public repo: `github.com/CHELVYN01/oper`. `main` is **protected**: no direct pushes;
+  every change goes through a pull request that only the owner (@CHELVYN01) can merge.
+- Work on a new branch (`feat/…`, `fix/…`, `docs/…`), then open a PR to `main`. Never merge it yourself.
+- Every PR runs **CI** (build, fmt, clippy, test) and **Security** (pentest suite, cargo/npm audit,
+  gitleaks, CodeQL). Both must be green.
+- Installers are built by **Build apps** (`.github/workflows/build.yml`): manually, on `v*` tags,
+  or on PRs that change the bundle config.
 
-## Keamanan
+## Security
 
-- Data dari jaringan = **tak tepercaya**. Validasi, batasi panjang, jangan `unwrap()`.
-- Fitur jaringan baru → tambahkan kasus ke `src-tauri/tests/pentest.rs` dan perbarui
+- Network data is **untrusted**. Validate it, cap lengths, never `unwrap()`.
+- New network feature → add cases to `src-tauri/tests/pentest.rs` and update
   [`docs/security/pentest-plan.md`](docs/security/pentest-plan.md).
 
-## Struktur singkat
+## Layout
 
 ```
 src/            UI — SvelteKit (SPA) + Tailwind v4
 src-tauri/src/  Core — Rust + Tauri 2 + tokio
-  lib.rs        entry, daftar command Tauri
-  device.rs     info perangkat lokal, port default 53317
-  net/          discovery (mDNS), protocol, listener, transfer
-src-tauri/tests/pentest.rs   tes keamanan
-docs/security/  rencana pentest & model ancaman
-.github/        CI, Security, Dependabot, CODEOWNERS
-.agents/        konteks bersama untuk AI agent
+  lib.rs        entry point, Tauri commands
+  device.rs     local device info, default port 53317
+  net/          discovery (mDNS), manual devices, TLS, pairing, sessions, file transfer
+src-tauri/tests/pentest.rs   security tests
+docs/security/  pentest plan & threat model
+docs/testing/   manual test checklists (cross-OS)
+design/logo/    logo sources (SVG)
+.github/        CI, Security, Build apps, Dependabot, CODEOWNERS
+.agents/        shared context for AI agents
 ```
 
-## Cara kerja agent
+## How agents work here
 
-- Kerjakan **satu item checklist** dari `.agents/progress.md` per sesi kecuali diminta lain.
-- Setelah selesai: centang item di `PLAN.md` & `.agents/progress.md`, lalu tambah entri di **Log sesi**.
-- Keputusan desain baru → catat di `.agents/decisions.md`.
-- Ubah format pesan → update `.agents/protocol.md` **dan** `src-tauri/src/net/protocol.rs` bersamaan.
-- Jangan commit/push kecuali diminta. Jangan tambah dependensi besar tanpa alasan di `decisions.md`.
-- Bahasa: komunikasi & dokumentasi **Bahasa Indonesia**; identifier kode **bahasa Inggris**.
+- Do **one checklist item** from `.agents/progress.md` per session unless asked otherwise.
+- When done: tick the item in `PLAN.md` & `.agents/progress.md`, then add an entry to the **Session log**.
+- New design decisions → record them in `.agents/decisions.md`.
+- Changing the message format → update `.agents/protocol.md` **and** `src-tauri/src/net/protocol.rs` together.
+- Don't commit/push unless asked. Don't add big dependencies without a reason in `decisions.md`.
+- Language: **everything in the repository is English** (docs, comments, messages, commits, PRs).
+  Chatting with the maintainer may happen in any language.

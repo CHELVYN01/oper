@@ -1,7 +1,7 @@
-//! Pembersih teks dari jaringan (mDNS, `hello`). Semua input jaringan tak tepercaya.
+//! Cleans text received from the network (mDNS, `hello`). All network input is untrusted.
 
-/// Buang karakter kontrol & format arah teks (bidi override, dipakai untuk spoof nama),
-/// rapikan spasi, potong ke `max` karakter. `None` bila hasilnya kosong.
+/// Strip control characters & text-direction formatting (bidi overrides, used to spoof names),
+/// tidy whitespace, cut to `max` characters. `None` if the result is empty.
 pub fn clean(value: Option<&str>, max: usize) -> Option<String> {
     let s: String = value?
         .chars()

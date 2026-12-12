@@ -1,35 +1,36 @@
-# Oper — Kirim Apa Aja Antar Perangkat
+# Oper — Send Anything Between Your Devices
 
-> Nama sementara. "ShareIt versi sendiri": chat + kirim file langsung antar perangkat,
-> tanpa server pusat, tanpa share folder, dengan UI yang enak.
+> Working name. Chat + file transfer straight between your own devices —
+> no central server, no shared folders, with a pleasant UI. Built for non-technical users.
 
-## 1. Masalah
+## 1. Problem
 
-- Kirim file antar laptop ribet: harus bikin share folder, set permission, buka dari laptop lain.
-- Belum ada satu tempat untuk chat singkat, kirim file, dan tempel teks antar perangkat sendiri.
+- Moving files between computers is a hassle: create a shared folder, set permissions, open it from the other machine.
+- There's no single place to send a quick message, a file, or a snippet of text between your own devices.
 
-## 2. Tujuan
+## 2. Goals
 
-- Buka aplikasi → pilih perangkat → ketik chat / drag-drop file → langsung sampai.
-- Jalan di jaringan yang sama (LAN/WiFi) **dan** dari jauh lewat **Tailscale**.
-- Satu kode untuk **Fedora, Windows, macOS, Android**.
+- Open the app → pick a device → type a message / drag-drop a file → it arrives.
+- Works on the same network (LAN/Wi-Fi) **and** remotely via **Tailscale** (optional, manual address).
+- One codebase for **Linux, Windows, macOS, Android**.
+- Zero setup: no account, no configuration.
 
-## 3. Prinsip
+## 3. Principles
 
-| Prinsip | Artinya |
+| Principle | Meaning |
 |---|---|
-| **Tanpa server pusat** | Perangkat bicara langsung satu sama lain (peer-to-peer). |
-| **Tanpa penyimpanan** | Chat hanya ada selama aplikasi terbuka. Tidak ada database. |
-| **Penghubung saja** | File langsung ditulis ke folder Downloads penerima, tidak disimpan di tengah. |
-| **Konfirmasi dulu** | File masuk selalu memunculkan popup **Terima / Tolak**. |
-| **Aman** | Hanya perangkat yang sudah dipasangkan yang bisa mengirim. Koneksi terenkripsi. |
-| **Kirim apa aja, tanpa batas** | Jenis apa pun, ukuran berapa pun, folder utuh. Detail di §5. |
+| **No central server** | Devices talk to each other directly (peer-to-peer). |
+| **Nothing stored** | Chat only exists while the app is open. No database. |
+| **Just a link** | Files are written straight into the receiver's Downloads folder, never stored in between. |
+| **Ask first** | Incoming files always show an **Accept / Decline** card. |
+| **Secure** | Only paired devices can send. Connections are encrypted. |
+| **Send anything, no limit** | Any type, any size, whole folders. Details in §5. |
 
-## 4. Arsitektur
+## 4. Architecture
 
 ```
-Perangkat A                                 Perangkat B
-┌────────────────────┐   langsung (P2P)    ┌────────────────────┐
+Device A                                    Device B
+┌────────────────────┐    direct (P2P)     ┌────────────────────┐
 │ UI (Svelte)        │                     │ UI (Svelte)        │
 │ ─────────────────  │ ◄─────────────────► │ ─────────────────  │
 │ Core (Rust/Tauri)  │   LAN / Tailscale   │ Core (Rust/Tauri)  │
@@ -44,147 +45,146 @@ Perangkat A                                 Perangkat B
 - **Framework**: Tauri 2 (desktop + Android)
 - **Core**: Rust + `tokio` (async networking)
 - **UI**: Svelte + TailwindCSS
-- **Discovery**: mDNS (`mdns-sd` crate) untuk LAN; input manual / MagicDNS untuk Tailscale
-- **Transport**: TCP + TLS (`rustls`), pesan berupa frame JSON + stream biner untuk file
-- **Pairing**: kode 6 digit sekali di awal, lalu sertifikat/kunci perangkat disimpan sebagai "trusted"
+- **Discovery**: mDNS (`mdns-sd` crate) on the LAN; manual input / MagicDNS for Tailscale
+- **Transport**: TCP + TLS 1.3 (`rustls`), JSON message frames + binary frames for file data
+- **Pairing**: a 6-digit code once per new device, then the device certificate is stored as "trusted"
 
-> Catatan: aplikasi tetap membuka satu port selama berjalan agar bisa **menerima**.
-> Itu bukan server penyimpanan, hanya pintu masuk yang aktif saat aplikasi dibuka.
+> Note: the app keeps one port open while it runs so it can **receive**.
+> That isn't a storage server, just a door that's open while the app is open.
 
-### Protokol (draf)
+### Protocol (summary)
 
-| Tipe pesan | Isi | Keterangan |
+| Message type | Contents | Notes |
 |---|---|---|
-| `hello` | id, nama perangkat, OS, versi | Saat terhubung |
-| `pair_request` / `pair_confirm` | — / `ok` (kode 6 digit dihitung sendiri, tidak dikirim) | Sekali per perangkat baru |
-| `chat` | teks, `format` (`text` / `code` + bahasa), timestamp | Teks, link, potongan kode |
-| `file_offer` | id transfer, `kind`, daftar entri (path relatif, ukuran), total | File / folder / media / clipboard → kartu Accept/Decline |
-| `file_accept` | id transfer, `resume_from` per file (offset) | Penerima memberi tahu bagian yang sudah ada |
-| `file_reject` | id transfer, alasan (`declined` / `no_space`) | |
-| `file_chunk` | id, index file, offset, data | Stream biner, chunk 1 MiB |
-| `file_done` | id, index file, BLAKE3 | Verifikasi per file |
-| `transfer_pause` / `transfer_resume` / `transfer_cancel` | id transfer | Kontrol dari kedua sisi |
-| `transfer_complete` | id transfer | Penerima → pengirim: semua file tersimpan & hash cocok |
-| `clipboard` | — | Dikirim sebagai `file_offer` (`kind: clipboard`) atau `chat` untuk teks |
+| `hello` | id, device name, OS, version | On connect |
+| `pair_request` / `pair_confirm` | — / `ok` (the 6-digit code is computed locally, never sent) | Once per new device |
+| `chat` | text, `format` (`text` / `code` + language), timestamp | Text, links, code snippets |
+| `file_offer` | transfer id, `kind`, entries (relative path, size), total | Files / folder / media / clipboard → Accept/Decline card |
+| `file_accept` | transfer id, `resume_from` per file (offset) | The receiver says what it already has |
+| `file_reject` | transfer id, reason (`declined` / `no_space`) | |
+| `file_chunk` | id, file index, offset, data | Binary stream, 1 MiB chunks |
+| `file_done` | id, file index, BLAKE3 | Per-file verification |
+| `transfer_pause` / `transfer_resume` / `transfer_cancel` | transfer id | Control from either side |
+| `transfer_complete` | transfer id | Receiver → sender: all files saved & hashes match |
+| `clipboard` | — | Sent as `file_offer` (`kind: clipboard`) or as `chat` for text |
 
-Detail lengkap & contoh JSON: `.agents/protocol.md`.
+Full details & JSON examples: `.agents/protocol.md`.
 
-## 5. Kirim Apa Aja — Tanpa Batas
+## 5. Send Anything — No Limits
 
-Chat bisa membawa **apa pun**: tidak ada batas jenis maupun ukuran (beda dengan WhatsApp/Telegram
-yang dibatasi 2–4 GB), karena tidak ada server di tengah.
+A chat can carry **anything**: no limit on type or size (unlike messengers capped at 2–4 GB),
+because there's no server in the middle.
 
-### Yang bisa dikirim
+### What can be sent
 
-| Jenis | Tampilan di chat | Catatan |
+| Kind | Shown in chat as | Notes |
 |---|---|---|
-| Teks & link | Gelembung biasa, link bisa diklik | |
-| Potongan kode | Kartu gelap, font monospace, tombol **Copy** | `chat` dengan `format: code` |
-| File apa pun | Kartu file + progress | `.exe`, `.iso`, `.zip`, apa saja |
-| Banyak file | Satu kartu: daftar + total ukuran | Satu `file_offer` |
-| **Folder utuh** | Kartu folder: jumlah file, total, "struktur tetap" | Path relatif dipertahankan |
-| Foto & video | Kartu galeri dengan thumbnail | Thumbnail dibuat di penerima setelah file masuk |
-| Clipboard | Ctrl+V → chip di kolom ketik | Teks → `chat`; gambar → `file_offer` |
+| Text & links | Regular bubble, clickable links | |
+| Code snippets | Dark card, monospace font, **Copy** button | `chat` with `format: code` |
+| Any file | File card + progress | `.exe`, `.iso`, `.zip`, anything |
+| Many files | One card: list + total size | One `file_offer` |
+| **Whole folders** | Folder card: file count, total, "structure kept" | Relative paths preserved |
+| Photos & videos | Gallery card with thumbnails | Thumbnails are made on the receiver after arrival |
+| Clipboard | Ctrl+V → chip in the composer | Text → `chat`; image → `file_offer` |
 
-### Cara supaya tanpa batas ukuran
+### How "no size limit" works
 
-- **Streaming ke disk**: data dikirim per chunk 1 MiB dan langsung ditulis ke file `.part`.
-  Memori tetap kecil walau file 100 GB.
-- **Resume**: kalau koneksi putus, penerima memberi tahu offset terakhir (`resume_from`), pengirim
-  melanjutkan dari situ. Tidak mulai dari nol. File `.part` disimpan sampai selesai atau dibatalkan.
-- **Cek ruang disk** sebelum Accept: tampilkan "✓ 212 GB free" atau tolak otomatis dengan
-  `no_space` bila tidak cukup.
-- **Folder**: path relatif setiap file dikirim di `file_offer`; penerima membuat ulang strukturnya.
-  Path disanitasi (tidak boleh `..`, path absolut, atau nama terlarang di Windows).
-- **Integritas**: hash BLAKE3 per file, diverifikasi sebelum `.part` di-rename.
-- **Kontrol**: Pause / Resume / Cancel dari kedua sisi. Kecepatan + sisa waktu ditampilkan.
-- **Tetap aman**: semua kiriman tetap butuh **Accept** dan hanya dari perangkat yang sudah dipairing.
+- **Streaming to disk**: data is sent in 1 MiB chunks and written straight to a `.part` file.
+  Memory stays small even for a 100 GB file.
+- **Resume**: if the connection drops, the receiver reports its last offset (`resume_from`) and the sender
+  continues from there instead of starting over. The `.part` file is kept until done or cancelled.
+- **Disk-space check** before Accept: show "✓ 212 GB free", or reject automatically with
+  `no_space` if there isn't enough.
+- **Folders**: each file's relative path is sent in `file_offer`; the receiver recreates the structure.
+  Paths are sanitized (no `..`, absolute paths, or names forbidden on Windows).
+- **Integrity**: BLAKE3 hash per file, verified before the `.part` is renamed.
+- **Control**: Pause / Resume / Cancel from either side. Speed + time left are shown.
+- **Still safe**: every transfer needs **Accept** and only comes from paired devices.
 
-### Batasan yang tidak bisa dihilangkan
+### Limits that can't be removed
 
-- Ruang disk penerima.
-- Kecepatan jaringan (Tailscale via relay DERP bisa lebih lambat dari LAN).
-- Android hanya menerima selama app terbuka.
+- The receiver's disk space.
+- Network speed (Tailscale through a DERP relay can be slower than LAN).
+- Android only receives while the app is open.
 
-## 6. Rancangan UI
+## 6. UI design
 
-Desain final ada di **FigCraft**: `~/Proyek/OPER.figcraft`, halaman **"OPER 2026"**
-(Page 1 = wireframe awal). Bahasa UI: **Inggris**.
+The final design lives in **FigCraft**: `~/Proyek/OPER.figcraft`, page **"OPER 2026"**
+(Page 1 = early wireframe). UI language: **English**.
 
-| Frame | Isi |
+| Frame | Contents |
 |---|---|
-| `OPER/Home` | Hero "Send anything, instantly.", bento grid perangkat, drop zone, tambah perangkat jauh |
-| `OPER/Chat` | Sidebar perangkat, percakapan, kartu file, kartu file masuk (Accept/Decline), composer |
-| `OPER/Chat — Anything` | Semua jenis kiriman: link, kode, galeri, folder 3.7 GB + progress, ISO 6 GB + cek disk |
-| `OPER/Chat — Attach` | Menu "+" (File, Folder, Photo & video, Paste clipboard, Code snippet), chip clipboard, notifikasi resume |
-| `OPER/Chat — Drop` | Overlay saat file/folder diseret: "Drop to send to CHELVYN" |
+| `OPER/Home` | "Send anything, instantly." hero, bento device grid, drop zone, add a remote device |
+| `OPER/Chat` | Device sidebar, conversation, file card, incoming file card (Accept/Decline), composer |
+| `OPER/Chat — Anything` | Every kind of item: link, code, gallery, 3.7 GB folder + progress, 6 GB ISO + disk check |
+| `OPER/Chat — Attach` | "+" menu (File, Folder, Photo & video, Paste clipboard, Code snippet), clipboard chip, resume notice |
+| `OPER/Chat — Drop` | Overlay while files/folders are dragged in: "Drop to send to CHELVYN" |
 
-**Gaya**: editorial/Swiss + bento grid, tanpa animasi. Merah `#FF3030`, pink `#FFEBEB`,
-tinta `#0E0E0E`, permukaan `#F5F4F1`, garis `#E6E3DE`. Font: URW Gothic (display),
-Inter (UI), monospace huruf kapital untuk label teknis. Di app, URW Gothic diganti font mirip
-yang dibundel (mis. Jost) agar sama di Windows/Android.
+**Style**: editorial/Swiss + bento grid, no animation. Red `#FF3030`, pink `#FFEBEB`,
+ink `#0E0E0E`, surface `#F5F4F1`, line `#E6E3DE`. Fonts: URW Gothic (display),
+Inter (UI), uppercase monospace for technical labels. In the app URW Gothic is replaced by a similar
+bundled font (Jost) so it looks the same on Windows/Android. Logo: the "Swoosh" (`design/logo/`).
 
-## 7. Tahapan
+## 7. Stages
 
-### Tahap 1 — MVP Desktop (Fedora)
-- [x] Setup project Tauri 2 + Svelte + Tailwind
-- [x] Discovery mDNS di LAN, daftar perangkat online
-- [x] Tambah perangkat manual (IP / nama MagicDNS Tailscale)
-- [x] Listener TCP + framing berbatas + handshake `hello` (anti-slowloris, anti-flood)
-- [x] Pairing kode 6 digit + koneksi TLS 1.3 (sertifikat per perangkat, konfirmasi dua sisi)
-- [x] Chat real-time (sesi TLS tetap terbuka, dua arah, mode kode, hanya di memori)
-- [x] Kirim file (drag-drop + tombol 📎) dengan kartu Accept/Decline
-- [x] Streaming per chunk ke `.part` — **tanpa batas ukuran**, banyak file sekaligus
-- [x] Progress bar, Cancel, verifikasi BLAKE3 per file (kecepatan & sisa waktu → menyusul)
-- [x] Cek ruang disk sebelum Accept (`no_space`)
-- [x] Script firewall Linux (`scripts/firewall-linux.sh`: firewalld + ufw, cek/buka/tutup)
-- [x] Terapkan desain FigCraft "OPER 2026" ke UI (Home + Chat), teks UI bahasa Inggris
+### Stage 1 — Desktop MVP (Fedora)
+- [x] Tauri 2 + Svelte + Tailwind project setup
+- [x] mDNS discovery on the LAN, list of online devices
+- [x] Add manual devices (IP / Tailscale MagicDNS name)
+- [x] TCP listener + bounded framing + `hello` handshake (anti-slowloris, anti-flood)
+- [x] 6-digit pairing code + TLS 1.3 connection (per-device certificate, confirmed on both sides)
+- [x] Real-time chat (persistent two-way TLS session, code mode, memory only)
+- [x] Send files (drag-drop + Send file button) with an Accept/Decline card
+- [x] Chunked streaming to `.part` — **no size limit**, many files at once
+- [x] Progress bar, Cancel, per-file BLAKE3 verification (speed & time left → later)
+- [x] Disk-space check before Accept (`no_space`)
+- [x] Linux firewall script (`scripts/firewall-linux.sh`: firewalld + ufw, check/open/close)
+- [x] Apply the FigCraft "OPER 2026" design to the UI (Home + Chat), English UI text
 
-### Tahap 1b — Kirim Apa Aja
-- [ ] Kirim folder utuh (path relatif + sanitasi)
-- [ ] Resume transfer yang terputus (`resume_from`) + Pause/Resume
-- [ ] Paste clipboard (teks → chat, gambar → file)
-- [x] Potongan kode (`format: code`) dengan tombol Copy
-- [ ] Kartu galeri foto/video dengan thumbnail
-- [x] Menu lampiran "+" dan overlay drag-and-drop (item menu lain menyusul bersama fiturnya)
+### Stage 1b — Send Anything
+- [ ] Send whole folders (relative paths + sanitizing)
+- [ ] Resume interrupted transfers (`resume_from`) + Pause/Resume
+- [ ] Paste clipboard (text → chat, image → file)
+- [x] Code snippets (`format: code`) with a Copy button
+- [ ] Photo/video gallery card with thumbnails
+- [x] "+" attach menu and drag-and-drop overlay (more menu items arrive with their features)
 
-### Tahap 2 — Windows & macOS
-- [x] Build `.msi` / `.exe` Windows (GitHub Actions `build.yml`)
-- [x] Build `.dmg` macOS universal (GitHub Actions `build.yml`)
-- [ ] Uji lintas OS (Fedora ↔ Windows ↔ macOS) — checklist: `docs/testing/cross-os.md`
+### Stage 2 — Windows & macOS
+- [x] Windows `.msi` / `.exe` build (GitHub Actions `build.yml`)
+- [x] Universal macOS `.dmg` build (GitHub Actions `build.yml`)
+- [x] Cross-OS testing on real devices — checklist: `docs/testing/cross-os.md`
 
-### Tahap 3 — Android
-- [ ] Setup Android SDK/NDK, target Tauri Android
-- [ ] Izin jaringan, penyimpanan, notifikasi
-- [ ] Layout UI mobile (daftar perangkat → layar chat)
-- [ ] Share dari aplikasi lain ke Oper (Android share sheet)
+### Stage 3 — Android
+- [ ] Android SDK/NDK setup, Tauri Android target
+- [ ] Network, storage, notification permissions
+- [ ] Mobile UI layout (device list → chat screen)
+- [ ] Share from other apps into Oper (Android share sheet)
 
-### Tahap 4 — Tambahan
-- [ ] Notifikasi sistem saat ada kiriman
-- [ ] Autostart / jalan di tray (desktop)
-- [ ] Tema gelap
+### Stage 4 — Extras
+- [ ] System notifications for incoming transfers
+- [ ] Autostart / run in the tray (desktop)
+- [ ] Dark theme
 
-## 8. Batasan & Catatan
+## 8. Limits & notes
 
-- **Android**: kalau aplikasi ditutup atau HP tidur, HP tidak bisa menerima (sama seperti ShareIt).
-- **iOS**: tidak termasuk (butuh Mac + Apple Developer account).
-- **Firewall Fedora**: port aplikasi perlu dibuka sekali, contoh:
+- **Android**: when the app is closed or the phone sleeps, it can't receive.
+- **iOS**: out of scope (needs a Mac + Apple Developer account).
+- **Linux firewall**: Oper's port must be open once. Check/open with `scripts/firewall-linux.sh`, or:
   ```bash
   sudo firewall-cmd --permanent --add-port=53317/tcp
   sudo firewall-cmd --permanent --add-service=mdns
   sudo firewall-cmd --reload
   ```
-  (nomor port final ditentukan saat implementasi)
-- **Tailscale**: mDNS tidak menyeberang tailnet, jadi perangkat jauh ditambahkan via nama MagicDNS
-  atau IP `100.x.x.x` (bisa dibuat otomatis nanti lewat `tailscale status --json`).
+- **Tailscale**: mDNS doesn't cross a tailnet, so remote devices are added by MagicDNS name
+  or `100.x.x.x` IP (could be automated later via `tailscale status --json`).
 
-## 9. Prasyarat Development (Fedora)
+## 9. Development prerequisites (Fedora)
 
 ```bash
 # Rust
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
-# Library sistem untuk Tauri
+# System libraries for Tauri
 sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file \
   libappindicator-gtk3-devel librsvg2-devel
 sudo dnf group install "c-development"
@@ -196,10 +196,10 @@ sudo dnf install nodejs
 cargo install tauri-cli --version "^2"
 ```
 
-Android (Tahap 3): Android Studio / SDK + NDK, `rustup target add aarch64-linux-android armv7-linux-androideabi`.
+Android (Stage 3): Android Studio / SDK + NDK, `rustup target add aarch64-linux-android armv7-linux-androideabi`.
 
-## 10. Pertanyaan Terbuka
+## 10. Open questions
 
-- Nama final aplikasi?
-- ~~Port default~~ → 53317 (lihat `.agents/decisions.md`)
-- Perlu auto-deteksi perangkat Tailscale di Tahap 1, atau cukup input manual dulu?
+- Final app name?
+- ~~Default port~~ → 53317 (see `.agents/decisions.md`)
+- Auto-detect Tailscale devices, or keep manual input?

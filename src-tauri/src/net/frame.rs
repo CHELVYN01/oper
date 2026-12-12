@@ -1,18 +1,18 @@
-//! Framing di atas TCP/TLS.
+//! Framing on top of TCP/TLS.
 //!
 //! ```text
 //! [u32 BE: len][u8: kind][payload: len - 1 byte]
-//! kind 0 = pesan kontrol (JSON `Message`), kind 1 = data biner (isi file)
+//! kind 0 = control message (JSON `Message`), kind 1 = binary data (file contents)
 //! ```
 //!
-//! Panjang divalidasi **sebelum** memori dialokasikan, jadi prefix palsu "4 GB"
-//! tidak bisa menghabiskan RAM.
+//! The length is validated **before** memory is allocated, so a fake "4 GB" prefix
+//! cannot exhaust RAM.
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use crate::net::protocol::{CHUNK_SIZE, Message};
 
-/// Batas isi satu frame. Cukup untuk chunk data (1 MiB) dan `file_offer` besar.
+/// Max payload of one frame. Enough for a data chunk (1 MiB) and a large `file_offer`.
 pub const MAX_FRAME_LEN: usize = 4 * 1024 * 1024;
 
 const KIND_CONTROL: u8 = 0;
@@ -28,17 +28,17 @@ pub enum Frame {
 
 #[derive(Debug, thiserror::Error)]
 pub enum FrameError {
-    #[error("koneksi ditutup")]
+    #[error("connection closed")]
     Closed,
-    #[error("frame terlalu besar: {0} byte (maks {MAX_FRAME_LEN})")]
+    #[error("frame too large: {0} bytes (max {MAX_FRAME_LEN})")]
     TooLarge(usize),
-    #[error("frame kosong")]
+    #[error("empty frame")]
     Empty,
-    #[error("jenis frame tidak dikenal: {0}")]
+    #[error("unknown frame kind: {0}")]
     UnknownKind(u8),
-    #[error("pesan tidak valid: {0}")]
+    #[error("invalid message: {0}")]
     BadMessage(#[from] serde_json::Error),
-    #[error("jaringan: {0}")]
+    #[error("network: {0}")]
     Io(#[from] std::io::Error),
 }
 
@@ -106,7 +106,7 @@ mod tests {
     async fn round_trip_control_and_data() {
         let (mut a, mut b) = tokio::io::duplex(64 * 1024);
         let msg = Message::Chat {
-            text: "halo".into(),
+            text: "hello".into(),
             format: ChatFormat::Text,
             lang: None,
             ts: 1,

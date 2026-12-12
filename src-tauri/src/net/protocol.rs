@@ -1,14 +1,14 @@
-//! Pesan antar perangkat. Dokumentasi: `.agents/protocol.md` (update bersamaan).
-#![allow(dead_code)] // dipakai mulai tugas listener/handshake
+//! Messages between devices. Docs: `.agents/protocol.md` (update both together).
+#![allow(dead_code)] // used from the listener/handshake task on
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// Versi protokol. Naikkan bila format pesan berubah tidak kompatibel;
-/// perangkat dengan `proto` berbeda ditolak saat handshake.
+/// Protocol version. Bump it when the message format changes incompatibly;
+/// devices with a different `proto` are rejected during the handshake.
 pub const PROTOCOL_VERSION: u32 = 1;
 
-/// Ukuran chunk data file. File dialirkan per chunk → tanpa batas ukuran.
+/// Size of a file data chunk. Files stream chunk by chunk → no size limit.
 pub const CHUNK_SIZE: usize = 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -21,7 +21,7 @@ pub enum Message {
         os: String,
         version: String,
     },
-    /// Minta pairing. Kode TIDAK dikirim: masing-masing sisi menghitungnya sendiri.
+    /// Request pairing. The code is NOT sent: each side computes it on its own.
     PairRequest,
     PairConfirm {
         ok: bool,
@@ -68,7 +68,7 @@ pub enum Message {
     TransferCancel {
         transfer: Uuid,
     },
-    /// Penerima → pengirim: semua file tersimpan & hash cocok.
+    /// Receiver → sender: all files saved & hashes match.
     TransferComplete {
         transfer: Uuid,
     },
@@ -98,7 +98,7 @@ pub enum RejectReason {
     NoSpace,
 }
 
-/// Satu file dalam tawaran. `path` relatif, pemisah `/`.
+/// One file in an offer. `path` is relative, separator `/`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
     pub path: String,
@@ -111,11 +111,11 @@ mod tests {
 
     #[test]
     fn chat_defaults_to_text_format() {
-        let m: Message = serde_json::from_str(r#"{"type":"chat","text":"halo","ts":1}"#).unwrap();
+        let m: Message = serde_json::from_str(r#"{"type":"chat","text":"hello","ts":1}"#).unwrap();
         assert_eq!(
             m,
             Message::Chat {
-                text: "halo".into(),
+                text: "hello".into(),
                 format: ChatFormat::Text,
                 lang: None,
                 ts: 1

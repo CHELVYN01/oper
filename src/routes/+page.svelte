@@ -17,7 +17,7 @@
     return () => unlisten.forEach((u) => u());
   });
 
-  // Perangkat terpilih hilang dari jaringan → kembali ke Home.
+  // The selected device left the network → back to Home.
   $effect(() => {
     if (devices.selectedId && !devices.selected) devices.selectedId = null;
   });

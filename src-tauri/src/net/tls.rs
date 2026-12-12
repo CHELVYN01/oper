@@ -1,10 +1,10 @@
-//! Konfigurasi TLS: **hanya TLS 1.3**, sertifikat wajib di kedua sisi (mutual TLS).
+//! TLS configuration: **TLS 1.3 only**, certificates required on both sides (mutual TLS).
 //!
-//! Sertifikat perangkat self-signed, jadi tidak ada CA. Verifier di sini menerima
-//! sertifikat apa pun **tetapi tetap memverifikasi tanda tangan handshake** (bukti
-//! pemilik kunci pribadi). Kepercayaan ditentukan di lapisan atas:
-//! sidik jari dicocokkan dengan daftar tepercaya (`trust`), dan perangkat baru hanya
-//! bisa dipercaya lewat pairing dengan kode yang dibandingkan user.
+//! Device certificates are self-signed, so there is no CA. The verifier here accepts
+//! any certificate **but still verifies the handshake signature** (proof of owning
+//! the private key). Trust is decided by the layer above:
+//! the fingerprint is matched against the trusted list (`trust`), and a new device can
+//! only become trusted through pairing with a code the user compares.
 
 use std::sync::Arc;
 
@@ -18,7 +18,7 @@ use rustls::{
 
 use crate::net::identity::{Identity, fingerprint};
 
-/// Nama server tetap; tidak dipakai untuk verifikasi (lihat docs modul).
+/// Fixed server name; not used for verification (see module docs).
 pub const SERVER_NAME: &str = "oper.local";
 
 fn provider() -> Arc<CryptoProvider> {
@@ -46,7 +46,7 @@ impl ServerCertVerifier for PinnedLater {
         _cert: &CertificateDer<'_>,
         _dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        Err(rustls::Error::General("TLS 1.2 tidak diizinkan".into()))
+        Err(rustls::Error::General("TLS 1.2 is not allowed".into()))
     }
 
     fn verify_tls13_signature(
@@ -87,7 +87,7 @@ impl ClientCertVerifier for PinnedLater {
         _cert: &CertificateDer<'_>,
         _dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        Err(rustls::Error::General("TLS 1.2 tidak diizinkan".into()))
+        Err(rustls::Error::General("TLS 1.2 is not allowed".into()))
     }
 
     fn verify_tls13_signature(
@@ -104,7 +104,7 @@ impl ClientCertVerifier for PinnedLater {
     }
 }
 
-/// Verifier yang dipakai Oper (tanda tangan diverifikasi, kepercayaan via `trust`).
+/// The verifier Oper uses (signatures verified, trust via `trust`).
 pub fn any_cert_verifier() -> Arc<dyn ServerCertVerifier> {
     Arc::new(PinnedLater(provider().signature_verification_algorithms))
 }
@@ -130,7 +130,7 @@ pub fn client_config(id: &Identity) -> Result<Arc<ClientConfig>, rustls::Error> 
     Ok(Arc::new(cfg))
 }
 
-/// Sidik jari sertifikat lawan bicara setelah handshake TLS.
+/// The peer's certificate fingerprint after the TLS handshake.
 pub fn peer_fingerprint(conn: &rustls::CommonState) -> Option<String> {
     conn.peer_certificates()?.first().map(|c| fingerprint(c))
 }

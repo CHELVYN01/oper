@@ -41,7 +41,7 @@
     setTimeout(() => copied === key && (copied = null), 1500);
   }
 
-  // Drag & drop dari file manager → kirim ke perangkat ini.
+  // Drag & drop from the file manager → send to this device.
   $effect(() => {
     let unlisten: (() => void) | undefined;
     let alive = true;
@@ -62,7 +62,7 @@
     };
   });
 
-  // File yang dipilih/di-drop di Home sebelum ada tujuan → kirim ke perangkat ini.
+  // Files picked/dropped on Home before a destination was chosen → send to this device.
   $effect(() => {
     if (chat.pending.length > 0 && peer.online) {
       const paths = chat.pending;
@@ -78,7 +78,7 @@
     };
   });
 
-  // Gulir ke bawah saat ada pesan baru.
+  // Scroll to the bottom when a new message arrives.
   $effect(() => {
     void messages.length;
     tick().then(() => list?.scrollTo({ top: list.scrollHeight }));
@@ -92,7 +92,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    // Enter = kirim, Shift+Enter = baris baru. Mode kode: Ctrl/Cmd+Enter.
+    // Enter = send, Shift+Enter = new line. Code mode: Ctrl/Cmd+Enter.
     const submit = code ? e.key === "Enter" && (e.ctrlKey || e.metaKey) : e.key === "Enter" && !e.shiftKey;
     if (submit && !e.isComposing) {
       e.preventDefault();

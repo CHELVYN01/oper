@@ -9,23 +9,23 @@ import {
   type TransferEvent,
 } from "#lib/types.ts";
 
-/** Batas pesan yang disimpan per perangkat (memori saja). */
+/** Max messages kept per device (memory only). */
 const MAX_KEEP = 1000;
-/** Sama dengan `MAX_CHAT_CHARS` di Rust. */
+/** Same as `MAX_CHAT_CHARS` in Rust. */
 export const MAX_CHAT_CHARS = 64 * 1024;
 
 let nextKey = 1;
 
-/** Riwayat chat per device_id. Tidak pernah ditulis ke disk. */
+/** Chat history per device_id. Never written to disk. */
 class ChatStore {
   threads = $state<Record<string, ChatMessage[]>>({});
-  /** Jumlah pesan belum dibaca per device_id. */
+  /** Unread message count per device_id. */
   unread = $state<Record<string, number>>({});
-  /** Transfer per id. */
+  /** Transfers by id. */
   transfers = $state<Record<string, Transfer>>({});
-  /** device_id yang sedang dibuka. */
+  /** device_id currently open. */
   open: string | null = null;
-  /** File yang di-drop di Home, menunggu dipilih perangkat tujuannya. */
+  /** Files dropped on Home, waiting for a destination device to be picked. */
   pending = $state<string[]>([]);
 
   async init(): Promise<() => void> {
@@ -93,7 +93,7 @@ class ChatStore {
     }
   }
 
-  /** Kirim file (path lokal). Error validasi tampil sebagai pesan gagal di thread. */
+  /** Send files (local paths). Validation errors show up as a failed message in the thread. */
   async sendFiles(deviceId: string, paths: string[]): Promise<void> {
     if (paths.length === 0) return;
     try {

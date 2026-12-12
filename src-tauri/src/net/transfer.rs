@@ -1,16 +1,16 @@
-//! Kirim file tanpa batas ukuran.
+//! Send files with no size limit.
 //!
-//! Alur (koneksi TLS **terpisah** per transfer, supaya chat tidak tertahan):
-//! 1. Pengirim: `file_offer` (daftar file + ukuran) sebagai pesan pertama setelah `hello`.
-//! 2. Penerima memvalidasi nama & ukuran, lalu menampilkan kartu **Accept / Decline**.
-//! 3. Accept → cek ruang disk → `file_accept`; kurang → `file_reject{no_space}`.
-//! 4. Pengirim stream per chunk (`file_chunk` + frame data ≤ 1 MiB), lalu `file_done` + BLAKE3.
-//! 5. Penerima menulis ke `.part` tersembunyi, menghitung BLAKE3 sambil jalan, dan hanya
-//!    me-rename ke nama final bila ukuran & hash cocok. Lalu `transfer_complete`.
+//! Flow (a **separate** TLS connection per transfer, so chat is never held up):
+//! 1. Sender: `file_offer` (file list + sizes) as the first message after `hello`.
+//! 2. The receiver validates names & sizes, then shows an **Accept / Decline** card.
+//! 3. Accept → check disk space → `file_accept`; not enough → `file_reject{no_space}`.
+//! 4. The sender streams chunk by chunk (`file_chunk` + data frame ≤ 1 MiB), then `file_done` + BLAKE3.
+//! 5. The receiver writes to a hidden `.part`, hashes BLAKE3 on the fly, and only
+//!    renames to the final name if size & hash match. Then `transfer_complete`.
 //!
-//! Batal dari sisi mana pun → `transfer_cancel` + koneksi ditutup; `.part` dihapus.
-//! Data dari jaringan tak tepercaya: nama file disaring ketat, jumlah byte dibatasi
-//! ukuran yang ditawarkan, chunk harus berurutan, data tanpa Accept → koneksi diputus.
+//! Cancel from either side → `transfer_cancel` + the connection closes; `.part` is deleted.
+//! Network data is untrusted: file names are strictly filtered, byte counts are capped by
+//! the offered sizes, chunks must arrive in order, data before Accept → connection dropped.
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
@@ -29,17 +29,17 @@ use crate::net::protocol::{CHUNK_SIZE, Entry, Message, OfferKind, RejectReason};
 use crate::net::sanitize::is_bidi_control;
 use crate::net::session::{HandshakeError, Node, NodeEvent, Remote};
 
-/// File per kiriman (pengaman daftar raksasa; ukuran file sendiri tidak dibatasi).
+/// Files per transfer (guards against giant lists; file size itself is unlimited).
 pub const MAX_ENTRIES: usize = 10_000;
 pub const MAX_PATH_BYTES: usize = 1024;
 const MAX_COMPONENT_BYTES: usize = 255;
 const MAX_DEPTH: usize = 64;
-/// Kiriman masuk yang menunggu Accept/Decline sekaligus (anti-spam).
+/// Incoming offers waiting for Accept/Decline at once (anti-spam).
 pub const MAX_PENDING_OFFERS: usize = 8;
-/// Sisa ruang disk minimal setelah menerima, agar sistem tidak penuh total.
+/// Minimum free disk space left after receiving, so the system never fills up completely.
 pub const DISK_MARGIN: u64 = 64 * 1024 * 1024;
 const PROGRESS_EVERY: Duration = Duration::from_millis(200);
-/// Waktu tunggu konfirmasi akhir dari penerima (hash besar dihitung sambil jalan).
+/// Wait for the receiver's final confirmation (large hashes are computed on the fly).
 const COMPLETE_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -48,7 +48,7 @@ pub struct OfferFile {
     pub size: u64,
 }
 
-/// Kendali satu transfer: jawaban user (khusus masuk) + sinyal batal.
+/// Control for one transfer: the user's answer (incoming only) + a cancel signal.
 pub struct TransferCtl {
     decision: Option<oneshot::Sender<bool>>,
     cancel: watch::Sender<bool>,
@@ -69,9 +69,9 @@ pub enum OfferError {
     TotalMismatch,
 }
 
-/// Path relatif aman (`a/b/c.txt`) → komponen. `None` bila berbahaya / tidak portabel:
-/// absolut, `..`, `\`, komponen kosong, karakter kontrol/bidi, karakter terlarang Windows,
-/// nama perangkat Windows (`CON`, `NUL.txt`, …), titik/spasi di akhir, terlalu panjang.
+/// Safe relative path (`a/b/c.txt`) → components. `None` if dangerous / not portable:
+/// absolute, `..`, `\`, empty component, control/bidi characters, characters forbidden on Windows,
+/// Windows device names (`CON`, `NUL.txt`, …), trailing dot/space, too long.
 pub fn sanitize_path(p: &str) -> Option<Vec<String>> {
     if p.is_empty() || p.len() > MAX_PATH_BYTES || p.starts_with('/') || p.contains('\\') {
         return None;
@@ -111,7 +111,7 @@ fn valid_component(c: &str) -> bool {
     !reserved
 }
 
-/// Validasi seluruh tawaran. Mengembalikan komponen path tiap entri.
+/// Validate a whole offer. Returns the path components of each entry.
 pub fn validate_offer(entries: &[Entry], total: u64) -> Result<Vec<Vec<String>>, OfferError> {
     if entries.is_empty() {
         return Err(OfferError::Empty);
@@ -125,7 +125,7 @@ pub fn validate_offer(entries: &[Entry], total: u64) -> Result<Vec<Vec<String>>,
     for e in entries {
         let comps = sanitize_path(&e.path).ok_or_else(|| OfferError::BadPath(short(&e.path)))?;
         sum = sum.checked_add(e.size).ok_or(OfferError::TotalMismatch)?;
-        // Tidak peka huruf besar/kecil (Windows, macOS).
+        // Case-insensitive (Windows, macOS).
         if !seen.insert(comps.join("/").to_lowercase()) {
             return Err(OfferError::Duplicate(short(&e.path)));
         }
@@ -134,7 +134,7 @@ pub fn validate_offer(entries: &[Entry], total: u64) -> Result<Vec<Vec<String>>,
     if sum != total {
         return Err(OfferError::TotalMismatch);
     }
-    // File tidak boleh sekaligus menjadi folder entri lain (`a` dan `a/b`).
+    // A file must not also be the folder of another entry (`a` and `a/b`).
     for comps in &out {
         for depth in 1..comps.len() {
             if seen.contains(&comps[..depth].join("/").to_lowercase()) {
@@ -154,7 +154,7 @@ fn short(s: &str) -> String {
     if t.is_empty() { "(empty)".into() } else { t }
 }
 
-/// `dir/name`, atau `dir/name (1).ext`, `(2)`, … bila sudah ada.
+/// `dir/name`, or `dir/name (1).ext`, `(2)`, … if it already exists.
 fn unique(dir: &Path, name: &str) -> PathBuf {
     let first = dir.join(name);
     if std::fs::symlink_metadata(&first).is_err() {
@@ -180,7 +180,7 @@ fn offer_files(entries: &[Entry]) -> Vec<OfferFile> {
         .collect()
 }
 
-/// Kirim event progres paling sering tiap `PROGRESS_EVERY`.
+/// Emit progress events at most every `PROGRESS_EVERY`.
 struct Progress<'a> {
     node: &'a Node,
     transfer: String,
@@ -203,7 +203,7 @@ impl Progress<'_> {
     }
 }
 
-/// Hapus transfer dari daftar saat selesai (apa pun hasilnya).
+/// Remove the transfer from the list when it ends (whatever the outcome).
 struct Registered {
     node: Arc<Node>,
     transfer: Uuid,
@@ -215,7 +215,7 @@ impl Drop for Registered {
     }
 }
 
-/// File yang sedang diterima.
+/// A file being received.
 struct Incoming {
     file: tokio::fs::File,
     hasher: blake3::Hasher,
@@ -269,7 +269,7 @@ impl Node {
         ))
     }
 
-    /// Jawaban user atas `FileOffer`. `false` bila tidak ada yang menunggu.
+    /// The user's answer to a `FileOffer`. `false` if nothing is waiting.
     pub fn respond_offer(&self, transfer: &str, accept: bool) -> bool {
         let Ok(id) = Uuid::parse_str(transfer) else {
             return false;
@@ -282,7 +282,7 @@ impl Node {
         tx.is_some_and(|tx| tx.send(accept).is_ok())
     }
 
-    /// Batalkan transfer (masuk atau keluar).
+    /// Cancel a transfer (incoming or outgoing).
     pub fn cancel_transfer(&self, transfer: &str) -> bool {
         let Ok(id) = Uuid::parse_str(transfer) else {
             return false;
@@ -290,7 +290,7 @@ impl Node {
         let map = self.lock_transfers();
         match map.get(&id) {
             Some(c) => {
-                // Masih menunggu jawaban → sama dengan Decline.
+                // Still waiting for an answer → same as Decline.
                 c.cancel.send(true).is_ok()
             }
             None => false,
@@ -310,9 +310,9 @@ impl Node {
         });
     }
 
-    // ------------------------------------------------------------------ menerima
+    // ------------------------------------------------------------------ receiving
 
-    /// Sisi penerima. Dipanggil setelah koneksi tepercaya mengirim `file_offer`.
+    /// Receiving side. Called after a trusted connection sent `file_offer`.
     pub(crate) async fn receive_offer<S: AsyncRead + AsyncWrite + Unpin>(
         self: &Arc<Self>,
         stream: S,
@@ -343,7 +343,7 @@ impl Node {
             total,
         });
 
-        // Tunggu user. Pengirim tidak boleh mengirim apa pun selain batal sebelum Accept.
+        // Wait for the user. The sender may send nothing but cancel before Accept.
         let accepted = tokio::select! {
             d = decision => d.unwrap_or(false),
             _ = cancel.changed() => false,
@@ -485,7 +485,7 @@ impl Node {
                         }
                         let mut f = match open[i].take() {
                             Some(f) => f,
-                            None => create_part(&part_of(i)).await?, // file kosong
+                            None => create_part(&part_of(i)).await?, // empty file
                         };
                         if f.written != entries[i].size {
                             return Err(format!("{} is incomplete", entries[i].path));
@@ -537,10 +537,10 @@ impl Node {
         Ok(saved)
     }
 
-    // ------------------------------------------------------------------ mengirim
+    // ------------------------------------------------------------------ sending
 
-    /// Mulai kirim `paths` (file biasa) ke perangkat tepercaya. Kembali segera dengan id
-    /// transfer; hasilnya lewat event `TransferProgress` / `TransferDone`.
+    /// Start sending `paths` (regular files) to a trusted device. Returns right away with the
+    /// transfer id; the result arrives via `TransferProgress` / `TransferDone` events.
     pub async fn send_files(
         self: &Arc<Self>,
         device_id: &str,
@@ -624,7 +624,7 @@ impl Node {
         .await
         .map_err(|e| e.to_string())?;
 
-        // Tunggu Accept / Decline.
+        // Wait for Accept / Decline.
         let answer = tokio::select! {
             f = read_frame(&mut rd) => f,
             _ = cancel.changed() => {
@@ -646,7 +646,7 @@ impl Node {
             Err(_) => return Err("Connection lost".into()),
         }
 
-        // Stream. Sambil itu dengarkan penerima (batal / putus).
+        // Stream. Meanwhile listen to the receiver (cancel / disconnect).
         let mut progress = Progress {
             node: self,
             transfer: transfer.to_string(),
@@ -672,7 +672,7 @@ impl Node {
             return Err(reason);
         }
 
-        // Konfirmasi akhir: semua file tersimpan & hash cocok di penerima.
+        // Final confirmation: all files saved & hashes match on the receiver.
         match tokio::time::timeout(COMPLETE_TIMEOUT, &mut reader).await {
             Ok(Ok(Frame::Control(Message::TransferComplete { transfer: t }))) if t == transfer => {
                 let _ = wr.shutdown().await;
@@ -688,7 +688,7 @@ impl Node {
 }
 
 async fn create_part(path: &Path) -> Result<Incoming, String> {
-    // `create_new`: jangan pernah menimpa / mengikuti file yang sudah ada.
+    // `create_new`: never overwrite / follow an existing file.
     let file = tokio::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -702,7 +702,7 @@ async fn create_part(path: &Path) -> Result<Incoming, String> {
     })
 }
 
-/// Lokasi final di `dir`. Nama level atas dibuat unik (` (1)`, …); folder dibuat bila perlu.
+/// Final location in `dir`. Top-level names are made unique (` (1)`, …); folders created as needed.
 fn final_path(
     dir: &Path,
     comps: &[String],
@@ -795,7 +795,7 @@ mod tests {
         for ok in [
             "a.txt",
             "Folder/sub/b.rs",
-            "foto 1.jpg",
+            "photo 1.jpg",
             "日本語.txt",
             ".bashrc",
             "CONSOLE.md",
@@ -865,7 +865,7 @@ mod tests {
 
     type Log = Arc<Mutex<Vec<NodeEvent>>>;
 
-    /// Node yang setuju pairing dan menjawab kiriman file dengan `accept` (None = diam).
+    /// Node that agrees to pairing and answers file offers with `accept` (None = stays silent).
     fn node(name: &str, accept: Option<bool>) -> (Arc<Node>, Log) {
         let me: Arc<Mutex<Weak<Node>>> = Arc::default();
         let log: Log = Arc::default();
@@ -907,7 +907,7 @@ mod tests {
             }
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
-        panic!("transfer {transfer} tidak selesai");
+        panic!("transfer {transfer} did not finish");
     }
 
     fn random_bytes(len: usize, seed: u64) -> Vec<u8> {
@@ -938,7 +938,7 @@ mod tests {
         let big = random_bytes(3 * CHUNK_SIZE + 12345, 7);
         std::fs::write(src.join("video.bin"), &big).unwrap();
         std::fs::write(src.join("empty.txt"), b"").unwrap();
-        // Nama bentrok dengan file yang sudah ada di Downloads penerima.
+        // Name clashes with a file already in the receiver's Downloads.
         let dl = rx.download_dir();
         std::fs::create_dir_all(&dl).unwrap();
         std::fs::write(dl.join("empty.txt"), b"old").unwrap();
@@ -959,7 +959,7 @@ mod tests {
         assert_eq!(std::fs::read(dl.join("video.bin")).unwrap(), big);
         assert_eq!(std::fs::read(dl.join("empty.txt")).unwrap(), b"old");
         assert_eq!(std::fs::read(dl.join("empty (1).txt")).unwrap(), b"");
-        // Tidak ada sisa .part
+        // No leftover .part
         assert!(
             std::fs::read_dir(&dl).unwrap().all(|e| !e
                 .unwrap()
@@ -1011,7 +1011,7 @@ mod tests {
             Some("Cancelled by sender")
         );
 
-        // Perangkat belum dipairing tidak bisa mengirim.
+        // An unpaired device cannot send.
         let (stranger, s_log) = node("Stranger", Some(true));
         let id = stranger
             .send_files(&rx.local.id, vec![addr], vec![src.join("a.txt")])

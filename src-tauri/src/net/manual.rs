@@ -1,7 +1,7 @@
-//! Perangkat yang ditambahkan manual: IP, `host:port`, atau nama MagicDNS Tailscale.
+//! Manually added devices: IP, `host:port`, or a Tailscale MagicDNS name.
 //!
-//! mDNS tidak menyeberang tailnet, jadi perangkat jauh ditambahkan lewat sini.
-//! Yang disimpan hanya alamat target (`manual_peers.json`), bukan isi chat.
+//! mDNS does not cross a tailnet, so remote devices are added here.
+//! Only the target address is stored (`manual_peers.json`), never chat content.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::{Path, PathBuf};
@@ -14,25 +14,25 @@ use crate::device::DEFAULT_PORT;
 use crate::net::discovery::{Peer, Via};
 use crate::net::session::{Node, Remote};
 
-/// Panjang maksimum nama host (RFC 1035).
+/// Maximum host name length (RFC 1035).
 pub const MAX_HOST_LEN: usize = 253;
-/// Batas jumlah perangkat manual.
+/// Maximum number of manual devices.
 pub const MAX_MANUAL_PEERS: usize = 64;
-/// Batas waktu resolve DNS, koneksi TCP, dan handshake saat mengecek status.
+/// Time limit for DNS resolve, TCP connect, and handshake during a status check.
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
-/// Jeda antar pengecekan status.
+/// Pause between status checks.
 pub const PROBE_INTERVAL: Duration = Duration::from_secs(10);
 
 const FILE_NAME: &str = "manual_peers.json";
 
-/// Alamat perangkat manual yang sudah divalidasi.
+/// A validated manual device address.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Target {
     pub host: String,
     pub port: u16,
 }
 
-/// Pesan error ditampilkan langsung di UI (bahasa Inggris).
+/// Error messages are shown directly in the UI (English).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum TargetError {
     #[error("Enter an IP address or host name")]
@@ -50,8 +50,8 @@ pub enum TargetError {
 }
 
 impl Target {
-    /// Validasi input user. Menerima `1.2.3.4`, `1.2.3.4:5`, `::1`, `[::1]:5`,
-    /// `host`, `host:5`. Nama host diubah ke huruf kecil, titik di akhir dibuang.
+    /// Validate user input. Accepts `1.2.3.4`, `1.2.3.4:5`, `::1`, `[::1]:5`,
+    /// `host`, `host:5`. Host names are lowercased, a trailing dot is dropped.
     pub fn parse(input: &str) -> Result<Self, TargetError> {
         let input = input.trim();
         if input.is_empty() {
@@ -67,14 +67,14 @@ impl Target {
             return Err(TargetError::Invalid);
         }
 
-        // IP tanpa port: "1.2.3.4" atau "fd7a::1".
+        // IP without port: "1.2.3.4" or "fd7a::1".
         if let Ok(ip) = input.parse::<IpAddr>() {
             return Ok(Self {
                 host: ip.to_string(),
                 port: DEFAULT_PORT,
             });
         }
-        // IPv6 dengan port: "[::1]:5" atau "[::1]".
+        // IPv6 with port: "[::1]:5" or "[::1]".
         if let Some(rest) = input.strip_prefix('[') {
             let (ip, after) = rest.split_once(']').ok_or(TargetError::Invalid)?;
             let ip: Ipv6Addr = ip.parse().map_err(|_| TargetError::Invalid)?;
@@ -87,7 +87,7 @@ impl Target {
                 port,
             });
         }
-        // "host" atau "host:port" (IPv4 juga lewat sini).
+        // "host" or "host:port" (IPv4 also goes through here).
         let (host, port) = match input.split_once(':') {
             None => (input, DEFAULT_PORT),
             Some((h, p)) if !p.contains(':') => (h, parse_port(p)?),
@@ -105,12 +105,12 @@ impl Target {
         })
     }
 
-    /// ID stabil untuk UI & penyimpanan.
+    /// Stable ID for the UI & storage.
     pub fn id(&self) -> String {
         format!("manual:{}:{}", self.host, self.port)
     }
 
-    /// Nama tampilan: IP apa adanya, nama host → label pertama (`laptop-b.x.ts.net` → `laptop-b`).
+    /// Display name: IPs as is, host names → first label (`laptop-b.x.ts.net` → `laptop-b`).
     pub fn display_name(&self) -> String {
         if self.host.parse::<IpAddr>().is_ok() {
             return self.host.clone();
@@ -122,7 +122,7 @@ impl Target {
             .to_string()
     }
 
-    /// `Tailscale` bila alamatnya milik Tailscale, selain itu `Manual`.
+    /// `Tailscale` if the address belongs to Tailscale, otherwise `Manual`.
     pub fn via(&self) -> Via {
         let ts = match self.host.parse::<IpAddr>() {
             Ok(ip) => is_tailscale_ip(ip),
@@ -163,7 +163,7 @@ fn valid_hostname(host: &str) -> Result<String, TargetError> {
     }
 }
 
-/// 100.64.0.0/10 (CGNAT, dipakai Tailscale) atau fd7a:115c:a1e0::/48.
+/// 100.64.0.0/10 (CGNAT, used by Tailscale) or fd7a:115c:a1e0::/48.
 pub fn is_tailscale_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => {
@@ -177,17 +177,17 @@ pub fn is_tailscale_ip(ip: IpAddr) -> bool {
     }
 }
 
-/// Hasil cek status satu perangkat manual.
+/// Status check result for one manual device.
 #[derive(Debug, Clone, Default)]
 pub struct ProbeResult {
-    /// Alamat IP hasil resolve.
+    /// Resolved IP addresses.
     pub addrs: Vec<String>,
-    /// Identitas dari `hello` bila lawannya app Oper; `None` = offline / bukan Oper.
+    /// Identity from `hello` if the peer is the Oper app; `None` = offline / not Oper.
     pub remote: Option<Remote>,
 }
 
-/// Resolve alamat lalu sambung TLS + `hello`. "Online" hanya bila lawannya
-/// benar-benar app Oper dengan versi protokol yang sama.
+/// Resolve the address, then connect TLS + `hello`. "Online" only if the peer
+/// really is the Oper app with the same protocol version.
 pub async fn probe(target: &Target, node: &Node) -> ProbeResult {
     let addrs: Vec<std::net::SocketAddr> = match tokio::time::timeout(
         PROBE_TIMEOUT,
@@ -225,14 +225,14 @@ struct Saved {
     targets: Vec<Target>,
 }
 
-/// Daftar perangkat manual (thread-safe), disimpan ke `<data_dir>/manual_peers.json`.
+/// Manual devices (thread-safe), stored in `<data_dir>/manual_peers.json`.
 pub struct ManualPeers {
     path: PathBuf,
     entries: Mutex<Vec<Entry>>,
 }
 
 impl ManualPeers {
-    /// Muat daftar tersimpan. Entri yang tidak valid (file diubah tangan) dibuang.
+    /// Load the stored list. Invalid entries (file edited by hand) are dropped.
     pub fn load(data_dir: &Path) -> Self {
         let path = data_dir.join(FILE_NAME);
         let saved: Saved = std::fs::read(&path)
@@ -275,7 +275,7 @@ impl ManualPeers {
         Ok(())
     }
 
-    /// Hapus berdasarkan `Target::id()`. `true` bila ada yang dihapus.
+    /// Remove by `Target::id()`. `true` if something was removed.
     pub fn remove(&self, id: &str) -> bool {
         let mut entries = self.lock();
         let before = entries.len();
@@ -291,7 +291,7 @@ impl ManualPeers {
         self.lock().iter().map(|e| e.target.clone()).collect()
     }
 
-    /// Perbarui hasil probe. `true` bila ada perubahan yang perlu dikirim ke UI.
+    /// Update a probe result. `true` if something changed that the UI must hear about.
     pub fn set_status(&self, target: &Target, result: ProbeResult) -> bool {
         let mut entries = self.lock();
         match entries.iter_mut().find(|e| &e.target == target) {
@@ -309,7 +309,7 @@ impl ManualPeers {
             .iter()
             .map(|e| Peer {
                 id: e.target.id(),
-                // Nama & OS asli dari `hello` bila pernah tersambung.
+                // Real name & OS from `hello` if it ever connected.
                 name: e
                     .remote
                     .as_ref()
@@ -493,18 +493,18 @@ mod tests {
         use crate::net::session::{spawn_test_server, test_node};
         let me = test_node("Me", Default::default(), |_| {});
 
-        // App Oper sungguhan → online + identitas asli.
+        // Real Oper app → online + real identity.
         let addr = spawn_test_server(test_node("Laptop-B", Default::default(), |_| {})).await;
         let r = probe(&t("127.0.0.1", addr.port()), &me).await;
         assert_eq!(r.addrs, vec!["127.0.0.1"]);
         assert_eq!(r.remote.map(|r| r.name).as_deref(), Some("Laptop-B"));
 
-        // Port terbuka tapi bukan Oper (diam saja) → offline.
+        // Port open but not Oper (stays silent) → offline.
         let other = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = other.local_addr().unwrap().port();
         assert!(probe(&t("127.0.0.1", port), &me).await.remote.is_none());
 
-        // Port tertutup → offline.
+        // Port closed → offline.
         drop(other);
         assert!(probe(&t("127.0.0.1", port), &me).await.remote.is_none());
     }
