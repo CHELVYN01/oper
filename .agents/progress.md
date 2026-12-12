@@ -10,7 +10,8 @@
 
 - [x] Terapkan desain FigCraft "OPER 2026" ke UI (teks bahasa Inggris)
 - [x] Script firewall Linux
-- [ ] **Tahap 1b (lihat PLAN.md §7)** ← berikutnya: folder, resume, clipboard, galeri; kecepatan/ETA di progres
+- [ ] **Tahap 2: uji lintas OS** ← berikutnya (user, pakai `docs/testing/cross-os.md`)
+- [ ] Tahap 1b (lihat PLAN.md §7): folder, resume, clipboard, galeri; kecepatan/ETA di progres
 
 ## Selesai
 
@@ -27,6 +28,12 @@
 - [x] UI awal: sidebar perangkat + info perangkat lokal
 
 ## Log sesi
+
+### 2026-12-12 — persiapan uji lintas OS (branch `feat/cross-os`)
+- Dibahas: mode Hidden / kode perangkat / Tailscale-only → **ditolak user** (terlalu rumit untuk orang awam).
+- `device.rs`: `friendly_name` (buang domain dari hostname; `CJs-MacBook-Air.local` → `CJs-MacBook-Air`).
+- `docs/testing/cross-os.md`: persiapan per OS + 14 uji per pasangan perangkat.
+- PLAN: build Windows/macOS dicentang (PR #13); potongan kode & menu "+"/overlay dicentang.
 
 ### 2026-12-12 — logo Swoosh (branch `feat/logo-swoosh`)
 - 3 konsep (Pass, Swoosh, Peer) → user memilih **Swoosh**. Sumber: `design/logo/oper-icon.svg` (penuh),

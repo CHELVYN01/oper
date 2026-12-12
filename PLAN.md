@@ -144,14 +144,14 @@ yang dibundel (mis. Jost) agar sama di Windows/Android.
 - [ ] Kirim folder utuh (path relatif + sanitasi)
 - [ ] Resume transfer yang terputus (`resume_from`) + Pause/Resume
 - [ ] Paste clipboard (teks → chat, gambar → file)
-- [ ] Potongan kode (`format: code`) dengan tombol Copy
+- [x] Potongan kode (`format: code`) dengan tombol Copy
 - [ ] Kartu galeri foto/video dengan thumbnail
-- [ ] Menu lampiran "+" dan overlay drag-and-drop
+- [x] Menu lampiran "+" dan overlay drag-and-drop (item menu lain menyusul bersama fiturnya)
 
 ### Tahap 2 — Windows & macOS
-- [ ] Build `.msi` / `.exe` Windows
-- [ ] Build `.dmg` macOS (lewat GitHub Actions atau Mac)
-- [ ] Uji lintas OS (Fedora ↔ Windows ↔ macOS)
+- [x] Build `.msi` / `.exe` Windows (GitHub Actions `build.yml`)
+- [x] Build `.dmg` macOS universal (GitHub Actions `build.yml`)
+- [ ] Uji lintas OS (Fedora ↔ Windows ↔ macOS) — checklist: `docs/testing/cross-os.md`
 
 ### Tahap 3 — Android
 - [ ] Setup Android SDK/NDK, target Tauri Android
