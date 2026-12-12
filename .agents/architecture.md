@@ -1,0 +1,48 @@
+# Arsitektur
+
+```
+┌──────────── Perangkat A ────────────┐        ┌──────────── Perangkat B ────────────┐
+│ UI (Svelte)                         │        │ UI (Svelte)                         │
+│   invoke("cmd") ▲ listen("event")   │        │                                     │
+│ ────────────────┼────────────────── │        │                                     │
+│ Core (Rust/Tauri)                   │  TCP   │ Core (Rust/Tauri)                   │
+│   discovery ─ mDNS                  │ ◄────► │   listener :53317                   │
+│   peers     ─ daftar & status       │  TLS   │   transfer engine                   │
+│   transfer  ─ kirim/terima file     │        │                                     │
+└─────────────────────────────────────┘        └─────────────────────────────────────┘
+```
+
+## Lapisan
+
+| Lapisan | Lokasi | Tanggung jawab |
+|---|---|---|
+| UI | `src/routes`, `src/lib/components` | Tampilan, input user, popup Terima/Tolak |
+| State UI | `src/lib/stores` | Daftar perangkat, percakapan (memori saja) |
+| Bridge | `src-tauri/src/lib.rs` | `#[tauri::command]` (UI → Rust) & `emit` event (Rust → UI) |
+| Perangkat | `src-tauri/src/device.rs` | Identitas lokal, port default |
+| Discovery | `src-tauri/src/net/discovery.rs` | mDNS advertise/browse; peer manual |
+| Protokol | `src-tauri/src/net/protocol.rs` | Enum `Message` (serde, tag `type`) |
+| Transfer | `src-tauri/src/net/` (menyusul) | Listener, koneksi, stream file per chunk (tanpa batas), resume, checksum |
+
+## Komunikasi UI ↔ Rust
+
+- **Command** (UI memanggil) — *tambahkan di sini setiap command baru*:
+  - `local_device() -> DeviceInfo`
+  - `list_devices() -> Peer[]`
+- **Event** (Rust mengirim):
+  - `devices://updated` — payload `Peer[]` (urut nama), dikirim setiap daftar berubah
+  - rencana: `chat://message`, `transfer://offer`, `transfer://progress`, `transfer://done`
+- Tipe TS cerminan struct Rust: `src/lib/types.ts`. State UI: `src/lib/stores/devices.svelte.ts`.
+
+## Discovery (mDNS)
+
+- Service `_oper._tcp.local.`, instance = ID perangkat, host = `oper-<id>.local.`
+- TXT record: `id`, `name`, `os`, `ver`. Port = port listener.
+- Perangkat sendiri disaring berdasarkan `id`.
+
+## Alur kirim file (rencana)
+
+1. A → B: `file_offer` (daftar nama + ukuran)
+2. B memunculkan popup → user Terima/Tolak → `file_accept` / `file_reject`
+3. A stream data biner → B tulis langsung ke `~/Downloads` (file `.part` dulu)
+4. A → B: `file_done` + hash BLAKE3 → B verifikasi → rename `.part` → selesai

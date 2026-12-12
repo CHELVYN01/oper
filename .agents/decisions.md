@@ -1,0 +1,22 @@
+# Keputusan (ADR ringkas)
+
+Format: tanggal · keputusan · alasan. Jangan dibuka ulang tanpa persetujuan user.
+
+| Tanggal | Keputusan | Alasan |
+|---|---|---|
+| 2026-12-12 | Peer-to-peer tanpa server pusat & tanpa database | App hanya penghubung; tidak perlu menyimpan apa pun |
+| 2026-12-12 | Tauri 2 (Rust) + SvelteKit + Tailwind v4 | Satu codebase untuk Fedora/Windows/macOS/Android, ringan |
+| 2026-12-12 | File masuk selalu konfirmasi Terima/Tolak | Pilihan user, keamanan |
+| 2026-12-12 | Discovery: mDNS di LAN; peer manual/MagicDNS untuk Tailscale | mDNS tidak menyeberang tailnet |
+| 2026-12-12 | Port default 53317/tcp | Bisa diubah; dicatat di sini bila berganti |
+| 2026-12-12 | Pairing kode 6 digit, lalu TLS | Cegah perangkat asing di WiFi yang sama |
+| 2026-12-12 | iOS di luar cakupan | Butuh Mac + Apple Developer |
+| 2026-12-12 | Nama sementara "Oper" | Belum final |
+| 2026-12-12 | ID perangkat = UUID v4 tetap di `app_data_dir/device_id` | Nama host bisa sama; ID dipakai untuk instance mDNS & pairing |
+| 2026-12-12 | `net::discovery` tidak bergantung pada Tauri (callback) | Bisa dites/dipakai dari example & nanti CLI |
+| 2026-12-12 | **Kirim apa aja, tanpa batas ukuran**: streaming chunk 1 MiB ke `.part`, resume, folder, clipboard, kode | Permintaan user; P2P tanpa server memungkinkan |
+| 2026-12-12 | Desain final di FigCraft `~/Proyek/OPER.figcraft` halaman "OPER 2026"; UI berbahasa Inggris | Dipilih user |
+| 2026-12-12 | Gaya: editorial/Swiss + bento, tanpa animasi; merah `#FF3030`, URW Gothic → Jost di app | Dipilih user |
+| 2026-12-12 | Repo publik `CHELVYN01/oper`, `main` hanya via PR & hanya pemilik yang merge | Permintaan user |
+| 2026-12-12 | Pentest otomatis di CI (`tests/pentest.rs` + audit + gitleaks + CodeQL) | Permintaan user |
+| 2026-12-12 | SvelteKit 3 (config di `vite.config.js`, `$lib` via alias) | Advisory high di Kit 2 |
