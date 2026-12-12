@@ -1,0 +1,114 @@
+---
+import Base from '../layouts/Base.astro';
+import Donate from '../components/Donate.astro';
+import { SITE, url } from '../config';
+
+const principles = [
+  ['No server', 'Your chats and files never touch a computer you don’t own. There is nothing to sign up for, and nothing to shut down.'],
+  ['No account', 'Open the app and your devices find each other. No email, no password, no tracking.'],
+  ['Nothing uninvited', 'Only devices you paired can send, and every file waits for your Accept.'],
+  ['Simple first', 'Built for people who just want the photo on their laptop — not for network engineers.'],
+];
+const stack = [
+  ['App shell', 'Tauri 2'],
+  ['Core', 'Rust · tokio · mdns-sd · rustls'],
+  ['Crypto', 'TLS 1.3 · X25519MLKEM768 · BLAKE3'],
+  ['Interface', 'SvelteKit · Svelte 5 · Tailwind v4'],
+];
+---
+<Base title="About" description="Why Oper exists, the principles behind it, and who makes it.">
+  <section class="wrap hero">
+    <span class="label red">[About] Oper /ˈo.pər/ — Indonesian for “pass it over”</span>
+    <h1 class="display">Your devices,<br /><span class="red">talking directly.</span></h1>
+    <p class="lead">
+      Moving a file from your laptop to your phone shouldn’t mean uploading it to the cloud,
+      emailing it to yourself or messaging your own account. Oper passes it straight across —
+      the way handing something to the person next to you should work.
+    </p>
+  </section>
+
+  <section class="wrap block">
+    <span class="label red">[01] Principles</span>
+    <ul class="principles">
+      {principles.map(([t, d], i) => (
+        <li>
+          <span class="label">{String(i + 1).padStart(2, '0')}</span>
+          <h3 class="display">{t}</h3>
+          <p>{d}</p>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="wrap block two">
+    <div class="card maker">
+      <span class="label">[02] The maker</span>
+      <div class="who">
+        <img src={`${SITE.authorUrl}.png?size=160`} alt="" width="80" height="80" loading="lazy" />
+        <div>
+          <h3 class="display">{SITE.author}</h3>
+          <span class="label">Independent developer · Fedora</span>
+        </div>
+      </div>
+      <p>
+        Oper is an independent project, designed and built by one developer on Fedora
+        Linux and tested on real Windows and macOS machines. Feedback, bug reports and
+        ideas are very welcome.
+      </p>
+      <div class="links">
+        <a href={SITE.authorUrl} class="btn dark sm">GitHub profile ↗</a>
+        <a href={`${SITE.repo}/issues`} class="btn ghost sm">Report an issue</a>
+      </div>
+    </div>
+
+    <div class="card open">
+      <span class="label">[03] Open source</span>
+      <h3 class="display">MIT licensed.</h3>
+      <p>
+        Read the code, change it, ship it — personal or commercial. Every change is
+        checked by CI, a pentest suite, dependency audits and CodeQL.
+      </p>
+      <dl>
+        {stack.map(([k, v]) => (<><dt class="label">{k}</dt><dd>{v}</dd></>))}
+      </dl>
+      <a href={SITE.repo} class="btn primary sm">View on GitHub ↗</a>
+    </div>
+  </section>
+
+  <Donate />
+</Base>
+
+<style>
+  .hero { padding-top: clamp(48px, 8vw, 96px); }
+  h1 { font-size: clamp(56px, 10vw, 144px); margin: 24px 0 40px; }
+  .lead { font-size: clamp(19px, 1.8vw, 24px); color: var(--ink-2); max-width: 48ch; margin: 0; }
+  .block { margin-top: clamp(88px, 10vw, 140px); }
+
+  .principles { list-style: none; padding: 0; margin: 32px 0 0; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); }
+  .principles li { padding: 32px 28px 0 0; }
+  .principles li + li { padding-left: 28px; border-left: 1px solid var(--line); }
+  .principles h3 { font-size: 36px; margin: 40px 0 12px; }
+  .principles p { color: var(--ink-2); font-size: 15px; margin: 0; }
+
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .two .card { padding: clamp(28px, 4vw, 48px); display: flex; flex-direction: column; gap: 20px; }
+  .two h3 { font-size: 44px; margin: 0; }
+  .two p { color: var(--ink-2); margin: 0; }
+  .who { display: flex; gap: 20px; align-items: center; margin-top: 12px; }
+  .who img { border-radius: 50%; background: var(--line); }
+  .links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: auto; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 24px; margin: 0; }
+  dt { padding-top: 3px; }
+  dd { margin: 0; font-size: 15px; }
+  .open .btn { align-self: flex-start; margin-top: auto; }
+
+  @media (max-width: 960px) {
+    .principles { grid-template-columns: 1fr 1fr; }
+    .principles li:nth-child(3) { padding-left: 0; border-left: 0; }
+    .two { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    .principles { grid-template-columns: 1fr; }
+    .principles li + li { padding-left: 0; border-left: 0; }
+  }
+</style>

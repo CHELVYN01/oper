@@ -1,0 +1,395 @@
+---
+import Base from '../layouts/Base.astro';
+import Donate from '../components/Donate.astro';
+import Network from '../components/Network.astro';
+import { SITE, url } from '../config';
+
+const ticker = ['No server', 'No account', 'Any size', 'Encrypted', 'LAN + Tailscale', 'Accept / Decline', 'Open source', 'MIT'];
+
+const features = [
+  { t: 'Finds your devices', d: 'Same Wi-Fi? They just appear (mDNS). Elsewhere: an IP or Tailscale name.', g: 'radar', tone: 'sand', span: 5, rot: -1.6 },
+  { t: 'Chat', d: 'Text, links and code snippets, device to device.', g: 'chat', tone: 'red', span: 4, rot: 1.2 },
+  { t: 'Any size', d: 'No upload limits. BLAKE3-checked on arrival.', g: 'size', tone: 'ink', span: 3, rot: -0.6 },
+  { t: 'Folders, clipboard & resume', d: 'Whole folders, the clipboard, transfers that survive a Wi-Fi drop.', g: 'resume', tone: 'soon', span: 4, rot: 1.4, soon: true },
+  { t: 'Nothing uninvited', d: 'Only paired devices can send. Every file waits for your Accept.', g: 'gate', tone: 'sand', span: 5, rot: -1 },
+  { t: 'Encrypted', d: 'Mutual TLS 1.3, post-quantum key exchange.', g: 'lock', tone: 'pink', span: 3, rot: 0.9 },
+];
+
+const stats = [
+  ['MIT', 'License — use it anywhere'],
+  ['0', 'Servers in the middle'],
+  ['0', 'Accounts or trackers'],
+  ['5', 'Security checks on every change'],
+];
+
+// Real code from the Oper repository: src-tauri/src/net/frame.rs
+const code = `pub const MAX_FRAME_LEN: usize = 4 * 1024 * 1024;
+
+pub async fn read_frame<R: AsyncRead + Unpin>(r: &mut R) -> Result<Frame, FrameError> {
+    let mut len = [0u8; 4];
+    match r.read_exact(&mut len).await {
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Err(FrameError::Closed),
+        Err(e) => return Err(e.into()),
+    }
+    let len = u32::from_be_bytes(len) as usize;
+    if len == 0 {
+        return Err(FrameError::Empty);
+    }
+    let payload_len = len - 1;
+    if payload_len > MAX_FRAME_LEN {
+        return Err(FrameError::TooLarge(payload_len));
+    }
+    let kind = r.read_u8().await?;
+    if kind != KIND_CONTROL && kind != KIND_DATA {
+        return Err(FrameError::UnknownKind(kind));
+    }
+    let mut payload = vec![0u8; payload_len];
+    r.read_exact(&mut payload).await?;
+    Ok(match kind {
+        KIND_CONTROL => Frame::Control(serde_json::from_slice(&payload)?),
+        _ => Frame::Data(payload),
+    })
+}
+
+{"type":"file_offer","transfer":"5f0c…","kind":"files","total":2048}
+{"type":"file_accept","transfer":"5f0c…","resume_from":[0]}
+{"type":"chat","text":"hello from the other laptop","format":"text"}`.split('\n');
+
+const steps = [
+  ['Open', 'Oper on two devices. They find each other — no sign-up.'],
+  ['Pair', 'Both screens show the same 6-digit code. Tap “Codes match”. Once.'],
+  ['Send', 'Drop a file or start typing. The other side taps Accept.'],
+];
+
+const platforms = [
+  ['Windows', '.exe · .msi', 0],
+  ['macOS', 'universal .dmg', 90],
+  ['Linux', '.rpm · .deb · AppImage', 180],
+  ['Android', 'coming soon', 270],
+] as const;
+---
+<Base>
+  <!-- ============ HERO: a mesh with no centre ============ -->
+  <section class="hero">
+    <Network />
+    <div class="wrap hero-inner">
+      <h1 class="display">
+        <span class="line"><span style="--i:0">Send</span></span>
+        <span class="line indent"><span style="--i:1">anything,</span></span>
+        <span class="line"><span style="--i:2" class="red">instantly.</span><img src={url('/img/oper-mark.svg')} alt="" class="swoosh" aria-hidden="true" /></span>
+      </h1>
+      <div class="hero-foot fade-up" style="--delay:600ms">
+        <p class="lead">
+          Your devices talk <em>directly</em> — chats and files move straight across.
+          No server, no account, no shared folders.
+        </p>
+        <div class="cta">
+          <a href={SITE.releases} class="btn primary">Download <span aria-hidden="true">↗</span></a>
+          <a href={SITE.repo} class="btn ghost">Source code</a>
+        </div>
+      </div>
+      <p class="label hint fade-up" style="--delay:900ms">↳ move your cursor — you're a device too</p>
+    </div>
+  </section>
+
+  <div class="marquee" aria-hidden="true">
+    <div class="track">
+      {[0, 1].map(() => (<span>{ticker.map((t) => (<><b>{t}</b><i>✦</i></>))}</span>))}
+    </div>
+  </div>
+
+  <!-- ============ NO MIDDLE ============ -->
+  <section class="wrap block nomid">
+    <div class="reveal">
+      <span class="label red">[02] No middle</span>
+      <h2 class="display">Most apps take<br />the <s>long way</s> round.</h2>
+    </div>
+    <div class="routes reveal" style="--i:1">
+      <div class="route">
+        <span class="label">The usual way · upload → wait → download</span>
+        <svg viewBox="0 0 1000 170" role="img" aria-label="File goes from your laptop up to a cloud server, then down to your phone">
+          <path id="r-cloud" d="M60 130 C 260 130 300 50 500 50 C 700 50 740 130 940 130" fill="none" stroke="#bdbab4" stroke-width="2" stroke-dasharray="6 8" />
+          <g class="cloud" transform="translate(500 50)">
+            <circle r="34" cx="-22" cy="4" /><circle r="42" cx="16" cy="-8" /><circle r="28" cx="44" cy="10" /><rect x="-56" y="4" width="128" height="32" rx="16" />
+          </g>
+          <text x="500" y="60" text-anchor="middle" class="svg-label">someone else's server</text>
+          <rect width="12" height="8" x="-6" y="-4" fill="#9a9792"><animateMotion dur="6s" repeatCount="indefinite" rotate="auto"><mpath href="#r-cloud" /></animateMotion></rect>
+          <circle cx="60" cy="130" r="7" fill="#111" /><circle cx="940" cy="130" r="7" fill="#111" />
+          <text x="60" y="162" class="svg-label" text-anchor="middle">your laptop</text><text x="940" y="162" class="svg-label" text-anchor="middle">your phone</text>
+        </svg>
+      </div>
+      <div class="route oper">
+        <span class="label red">Oper · straight across</span>
+        <svg viewBox="0 0 1000 110" role="img" aria-label="File goes directly from your laptop to your phone">
+          <path id="r-direct" d="M60 50 L 940 50" fill="none" stroke="#ff3030" stroke-width="3" />
+          {[0, 0.45, 0.9].map((b) => (
+            <rect width="16" height="10" x="-8" y="-5" fill="#ff3030"><animateMotion dur="1.35s" begin={`-${b}s`} repeatCount="indefinite" rotate="auto"><mpath href="#r-direct" /></animateMotion></rect>
+          ))}
+          <circle cx="60" cy="50" r="9" fill="#ff3030" /><circle cx="940" cy="50" r="9" fill="#ff3030" />
+          <text x="60" y="96" class="svg-label" text-anchor="middle">your laptop</text><text x="940" y="96" class="svg-label" text-anchor="middle">your phone</text>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ FEATURES: scattered, not a grid ============ -->
+  <section class="wrap block">
+    <div class="reveal head">
+      <span class="label red">[03] What it does</span>
+      <h2 class="display">Like AirDrop,<br /><span class="outline">for everything</span> you own.</h2>
+    </div>
+    <ul class="scatter">
+      {features.map((f, i) => (
+        <li class={`tile ${f.tone} reveal`} style={`--span:${f.span};--rot:${f.rot}deg;--i:${i % 3}`}>
+          <svg class="glyph" viewBox="0 0 64 64" aria-hidden="true">
+            {f.g === 'radar' && (<><circle cx="32" cy="32" r="4" class="fill" /><circle cx="32" cy="32" r="14" /><circle cx="32" cy="32" r="26" class="ping" /></>)}
+            {f.g === 'chat' && (<><rect x="4" y="10" width="38" height="24" rx="12" /><rect x="22" y="30" width="38" height="24" rx="12" class="fill-soft" /></>)}
+            {f.g === 'size' && (<><rect x="6" y="40" width="10" height="18" class="fill" /><rect x="22" y="26" width="10" height="32" class="fill" /><rect x="38" y="8" width="10" height="50" class="fill" /><path d="M54 4 v56" /></>)}
+            {f.g === 'resume' && (<><path d="M50 22 A 22 22 0 1 0 54 36" /><path d="M44 14 L 52 22 L 42 28" /></>)}
+            {f.g === 'gate' && (<><path d="M8 32 h20" /><circle cx="36" cy="32" r="8" class="fill" /><path d="M44 32 h12" stroke-dasharray="3 4" /></>)}
+            {f.g === 'lock' && (<><rect x="12" y="28" width="40" height="28" rx="6" /><path d="M20 28 v-8 a12 12 0 0 1 24 0 v8" /><circle cx="32" cy="42" r="4" class="fill" /></>)}
+          </svg>
+          <h3 class="display">{f.t}</h3>
+          <p>{f.d}</p>
+          {f.soon && <span class="label badge">Coming soon</span>}
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <!-- ============ OPEN SOURCE ============ -->
+  <section class="oss">
+    <svg class="branches" viewBox="0 0 600 600" aria-hidden="true">
+      <path d="M80 600 V 0" />
+      <path d="M80 470 C 80 420 200 420 200 370 V 160 C 200 110 80 110 80 60" />
+      <path d="M200 300 C 200 250 330 250 330 200 V 90" />
+      <path d="M80 330 C 80 280 460 300 460 240 V 0" />
+      {[[80, 540], [80, 470], [200, 370], [200, 300], [330, 200], [330, 90], [200, 160], [80, 60], [80, 330], [460, 240], [460, 120]].map(([x, y]) => <circle cx={x} cy={y} r="7" />)}
+    </svg>
+    <div class="wrap oss-inner">
+      <div class="oss-text reveal">
+        <span class="label red">[04] Open source</span>
+        <h2 class="display">Read every<br />line.</h2>
+        <p>
+          Oper is MIT-licensed and built in the open. The code that moves your files is the
+          code you can read — no hidden servers, no telemetry, nothing to trust blindly.
+        </p>
+        <dl class="stats">
+          {stats.map(([n, l]) => (<div><dt class="display">{n}</dt><dd class="label">{l}</dd></div>))}
+        </dl>
+        <div class="cta">
+          <a href={SITE.repo} class="btn primary">Star on GitHub ↗</a>
+          <a href={`${SITE.repo}/fork`} class="btn ghost-light">Fork it</a>
+        </div>
+      </div>
+      <figure class="codewin reveal" style="--i:1">
+        <figcaption class="label"><i></i><i></i><i></i> src-tauri/src/net/frame.rs</figcaption>
+        <div class="code-mask">
+          <pre class="code-scroll">{[0, 1].map(() => code.map((l, n) => (<span><em>{String(n + 1).padStart(2, ' ')}</em>{l || ' '}</span>)))}</pre>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============ HOW IT WORKS ============ -->
+  <section class="wrap block how">
+    <div>
+      <div class="reveal">
+        <span class="label red">[05] How it works</span>
+        <h2 class="display">Three moves.<br />No setup.</h2>
+      </div>
+      <ol class="steps">
+        {steps.map(([t, d], i) => (
+          <li class="reveal" style={`--i:${i}`}>
+            <span class="num display">{String(i + 1).padStart(2, '0')}</span>
+            <div><h3 class="display">{t}</h3><p>{d}</p></div>
+          </li>
+        ))}
+      </ol>
+    </div>
+    <div class="collage reveal" style="--i:1" aria-label="Design previews of the Oper app">
+      <img src={url('/img/home.png')} alt="Oper home: nearby devices" class="c1" loading="lazy" width="2880" height="2048" />
+      <img src={url('/img/chat-attach.png')} alt="Oper chat with a file transfer" class="c2" loading="lazy" width="2880" height="2048" />
+      <span class="label pin p1">01 · find</span>
+      <span class="label pin p2">03 · send</span>
+      <span class="label cap">Design preview</span>
+    </div>
+  </section>
+
+  <!-- ============ PLATFORMS: orbit ============ -->
+  <section class="wrap block orbit-sec">
+    <div class="reveal">
+      <span class="label red">[06] Everywhere</span>
+      <h2 class="display">One app.<br />Every OS.</h2>
+      <p class="muted">One codebase, built with Tauri 2. Grab the installer for your system from the releases page.</p>
+      <a href={SITE.releases} class="btn dark">All downloads ↗</a>
+    </div>
+    <div class="orbit reveal" style="--i:1">
+      <div class="ring r1"></div><div class="ring r2"></div>
+      <img src={url('/img/oper-mark.svg')} alt="" class="core" />
+      <div class="spin">
+        {platforms.map(([n, f, a]) => (
+          <a href={SITE.releases} class="planet" style={`--a:${a}deg`}>
+            <span class="pill"><b>{n}</b><span class="label">{f}</span></span>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <Donate />
+</Base>
+
+<style>
+  /* ---- hero ---- */
+  .hero { position: relative; min-height: calc(100svh - 97px); display: flex; overflow: hidden; }
+  .hero-inner { position: relative; z-index: 1; width: 100%; display: flex; flex-direction: column; justify-content: center; padding-top: 48px; padding-bottom: 48px; pointer-events: none; }
+  .hero-inner a, .hero-inner p { pointer-events: auto; }
+  h1 { font-size: clamp(60px, min(10.5vw, 17vh), 176px); margin: 24px 0 32px; }
+  .indent { padding-left: clamp(40px, 16vw, 300px); }
+  .line .swoosh { display: inline-block; width: .62em; margin-left: .18em; vertical-align: -.02em; animation: swoosh-in 1.3s cubic-bezier(.2, .8, .2, 1) .5s both, float 6s ease-in-out 1.8s infinite; }
+  @keyframes swoosh-in { from { opacity: 0; translate: -40px 20px; scale: .4; rotate: -25deg; } }
+  @keyframes float { 50% { translate: 6px -10px; rotate: 4deg; } }
+  .hero-foot { display: flex; flex-wrap: wrap; gap: 28px; justify-content: space-between; align-items: end; }
+  .lead { font-size: clamp(19px, 1.7vw, 23px); color: var(--ink-2); max-width: 34ch; margin: 0; background: rgba(255, 255, 255, .8); }
+  .lead em { font-style: normal; color: var(--red); }
+  .cta { display: flex; flex-wrap: wrap; gap: 14px; }
+  .hint { margin: 24px 0 0; }
+  @media (hover: none) { .hint { display: none; } }
+
+  /* ---- marquee ---- */
+  .marquee { background: var(--red); color: #fff; overflow: hidden; padding: 20px 0; transform: rotate(-1.6deg) scale(1.03); margin-top: 8px; }
+  .track { display: flex; width: max-content; animation: marquee 34s linear infinite; }
+  .marquee:hover .track { animation-play-state: paused; }
+  .track > span { display: flex; align-items: center; }
+  .track b { font: 300 clamp(28px, 3.4vw, 48px)/1 var(--display); white-space: nowrap; padding: 0 28px; }
+  .track i { font-style: normal; font-size: 20px; opacity: .7; }
+  @keyframes marquee { to { transform: translateX(-50%); } }
+
+  .block { margin-top: clamp(110px, 13vw, 180px); }
+  h2 { font-size: clamp(42px, 6.2vw, 92px); margin: 20px 0 0; }
+  .outline { color: transparent; -webkit-text-stroke: 1.5px var(--ink); }
+  .muted { color: var(--ink-2); max-width: 40ch; margin: 24px 0 32px; }
+
+  /* ---- no middle ---- */
+  .nomid s { text-decoration-color: var(--red); text-decoration-thickness: .06em; color: var(--ink-3); }
+  .routes { margin-top: 56px; display: grid; gap: 28px; }
+  .route { border-top: 1px solid var(--line); padding-top: 20px; }
+  .route svg { width: 100%; height: auto; margin-top: 8px; overflow: visible; }
+  .cloud { fill: var(--sand); }
+  .svg-label { font: 400 15px var(--mono); letter-spacing: .1em; text-transform: uppercase; fill: var(--ink-3); }
+
+  /* ---- scattered features ---- */
+  .head h2 { margin-bottom: 56px; }
+  .scatter { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(12, 1fr); gap: 18px; align-items: start; }
+  .tile {
+    grid-column: span var(--span); position: relative; border-radius: 28px; padding: 30px;
+    min-height: 250px; display: flex; flex-direction: column;
+  }
+  html:global(.js) .tile.reveal { transform: translateY(40px) rotate(0deg); }
+  html:global(.js) .tile.reveal.in, html:not(:global(.js)) .tile { transform: rotate(var(--rot)); }
+  html:global(.js) .tile.reveal.in { transition: opacity .9s, transform .5s cubic-bezier(.2, .7, .2, 1); }
+  .tile:nth-child(2), .tile:nth-child(5) { margin-top: 36px; }
+  .tile:nth-child(3) { margin-top: -12px; }
+  .tile:hover { transform: rotate(0deg) translateY(-8px) !important; z-index: 2; }
+  .tile h3 { font-size: 32px; line-height: 1.05; margin: auto 0 10px; padding-top: 40px; }
+  .tile p { margin: 0; font-size: 15px; opacity: .8; max-width: 34ch; }
+  .tile.sand { background: var(--sand); }
+  .tile.red { background: var(--red); color: #fff; }
+  .tile.ink { background: var(--ink); color: #fff; }
+  .tile.pink { background: var(--red-soft); }
+  .tile.soon { background: transparent; border: 1.5px dashed #cfcbc4; }
+  .badge { position: absolute; top: 30px; right: 30px; color: var(--red); }
+  .glyph { width: 56px; height: 56px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+  .glyph .fill { fill: var(--red); stroke: none; }
+  .tile.red .glyph .fill { fill: #fff; }
+  .glyph .fill-soft { fill: rgba(255, 255, 255, .25); }
+  .tile:not(.red) .glyph .fill-soft { fill: var(--red-soft); }
+  .ping { transform-origin: 32px 32px; animation: ping 2.4s ease-out infinite; }
+  @keyframes ping { from { opacity: 1; transform: scale(.4); } to { opacity: 0; transform: scale(1.15); } }
+
+  /* ---- open source ---- */
+  .oss { position: relative; margin-top: clamp(110px, 13vw, 180px); background: var(--ink); color: #fff; overflow: hidden; padding: clamp(72px, 9vw, 128px) 0; }
+  .branches { position: absolute; right: -60px; top: -40px; width: min(640px, 70vw); fill: var(--ink); stroke: #2c2c2c; stroke-width: 3; }
+  .branches circle { stroke: var(--red); fill: var(--ink); }
+  .branches path { stroke-dasharray: 1400; stroke-dashoffset: 1400; animation: draw 4s cubic-bezier(.4, 0, .2, 1) forwards; animation-play-state: paused; }
+  .oss:has(.reveal.in) .branches path { animation-play-state: running; }
+  .branches path:nth-child(2) { animation-delay: .4s; } .branches path:nth-child(3) { animation-delay: .8s; } .branches path:nth-child(4) { animation-delay: 1.2s; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  .oss-inner { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: center; }
+  .oss h2 { font-size: clamp(52px, 8vw, 128px); margin-bottom: 28px; }
+  .oss p { color: rgba(255, 255, 255, .72); max-width: 44ch; margin: 0; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 32px; margin: 40px 0; }
+  .stats div { border-top: 1px solid #333; padding-top: 14px; }
+  .stats dt { font-size: 56px; line-height: 1; color: var(--red); }
+  .stats dd { margin: 8px 0 0; color: rgba(255, 255, 255, .6); }
+  .btn.ghost-light { border-color: rgba(255, 255, 255, .5); color: #fff; }
+  .btn.ghost-light:hover { background: #fff; color: var(--ink); }
+  .codewin { margin: 0; background: #1a1a1a; border: 1px solid #2c2c2c; border-radius: 22px; overflow: hidden; transform: rotate(1.5deg); }
+  .codewin figcaption { display: flex; align-items: center; gap: 7px; padding: 14px 18px; border-bottom: 1px solid #2c2c2c; color: rgba(255, 255, 255, .5); }
+  .codewin figcaption i { width: 10px; height: 10px; border-radius: 50%; background: #3a3a3a; }
+  .codewin figcaption i:first-child { background: var(--red); }
+  .code-mask { height: 440px; overflow: hidden; mask-image: linear-gradient(transparent, #000 15%, #000 85%, transparent); }
+  .code-scroll { margin: 0; padding: 0 20px; font: 400 12.5px/1.75 var(--mono); color: #d6d3ce; animation: code 40s linear infinite; }
+  .code-scroll span { display: block; white-space: pre; }
+  .code-scroll em { font-style: normal; color: #555; margin-right: 18px; }
+  @keyframes code { to { transform: translateY(-50%); } }
+
+  /* ---- how ---- */
+  .how { display: grid; grid-template-columns: 1fr 1.1fr; gap: 64px; align-items: center; }
+  .steps { list-style: none; padding: 0; margin: 48px 0 0; }
+  .steps li { display: grid; grid-template-columns: 96px 1fr; gap: 16px; padding: 26px 0; border-top: 1px solid var(--line); }
+  .num { font-size: 64px; color: transparent; -webkit-text-stroke: 1.5px var(--red); }
+  .steps h3 { font-size: 34px; margin: 4px 0 6px; }
+  .steps p { margin: 0; color: var(--ink-2); }
+  .collage { position: relative; aspect-ratio: 1 / .95; }
+  .collage img { position: absolute; width: 78%; border-radius: 16px; box-shadow: 0 40px 80px -30px rgba(0, 0, 0, .3); transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
+  .c1 { left: 0; top: 4%; transform: rotate(-4deg); }
+  .c2 { right: 0; bottom: 4%; transform: rotate(3.5deg); }
+  .collage:hover .c1 { transform: rotate(-6deg) translate(-12px, -8px); }
+  .collage:hover .c2 { transform: rotate(5deg) translate(12px, 8px); }
+  .pin { position: absolute; background: var(--ink); color: #fff; padding: 7px 12px; border-radius: 999px; z-index: 2; }
+  .p1 { left: 6%; top: 0; } .p2 { right: 4%; bottom: 0; background: var(--red); }
+  .cap { position: absolute; right: 0; top: 2%; }
+
+  /* ---- orbit ---- */
+  .orbit-sec { display: grid; grid-template-columns: 1fr 1.1fr; gap: 48px; align-items: center; }
+  .orbit { position: relative; aspect-ratio: 1; max-width: 560px; width: 100%; justify-self: center; --R: min(230px, 40vw); }
+  .ring { position: absolute; border-radius: 50%; border: 1.5px dashed #d4d0c9; inset: 9%; }
+  .ring.r2 { inset: 30%; border-style: solid; border-color: var(--line); }
+  .core { position: absolute; left: 50%; top: 50%; width: 26%; translate: -50% -50%; animation: float 6s ease-in-out infinite; }
+  .spin { position: absolute; inset: 0; animation: spin 48s linear infinite; }
+  .orbit:hover .spin, .orbit:hover .pill { animation-play-state: paused; }
+  .planet { position: absolute; left: 50%; top: 50%; transform: rotate(var(--a)) translateX(var(--R)) rotate(calc(-1 * var(--a))); text-decoration: none; }
+  .pill { display: flex; flex-direction: column; align-items: center; gap: 2px; translate: -50% -50%; background: #fff; border: 1.5px solid var(--ink); border-radius: 999px; padding: 12px 22px; white-space: nowrap; animation: spin 48s linear infinite reverse; transition: background .2s, color .2s; }
+  .pill b { font: 400 24px/1.1 var(--display); }
+  .planet:hover .pill { background: var(--red); border-color: var(--red); color: #fff; }
+  .planet:hover .pill .label { color: rgba(255, 255, 255, .8); }
+  @keyframes spin { to { rotate: 360deg; } }
+
+  @media (max-width: 960px) {
+    .scatter { grid-template-columns: 1fr 1fr; }
+    .tile { grid-column: span 1; margin-top: 0 !important; }
+    .oss-inner, .how, .orbit-sec { grid-template-columns: 1fr; }
+    .code-mask { height: 320px; }
+  }
+  @media (max-width: 600px) {
+    .scatter { grid-template-columns: 1fr; }
+    .indent { padding-left: 0; }
+    .stats dt { font-size: 44px; }
+    .orbit { --R: 36vw; }
+    .pill { padding: 8px 14px; } .pill b { font-size: 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .track, .code-scroll, .spin, .pill, .core, .ping, .line .swoosh { animation: none; }
+    .branches path { animation: none; stroke-dashoffset: 0; }
+  }
+</style>
+
+<script>
+  // SMIL (<animateMotion>) ignores prefers-reduced-motion, so pause it by hand.
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll<SVGSVGElement>('.route svg').forEach((s) => s.pauseAnimations());
+  }
+</script>

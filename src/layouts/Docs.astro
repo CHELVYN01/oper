@@ -1,0 +1,103 @@
+---
+import Base from './Base.astro';
+import { getCollection } from 'astro:content';
+import { SITE, url } from '../config';
+
+interface Props { title: string; description: string; id: string; headings: { depth: number; slug: string; text: string }[] }
+const { title, description, id, headings } = Astro.props;
+const docs = (await getCollection('docs')).sort((a, b) => a.data.order - b.data.order);
+const href = (docId: string) => url(docId === 'index' ? '/docs/' : `/docs/${docId}/`);
+const i = docs.findIndex((d) => d.id === id);
+const prev = docs[i - 1];
+const next = docs[i + 1];
+const toc = headings.filter((h) => h.depth === 2);
+---
+<Base title={title} description={description}>
+  <div class="wrap docs">
+    <aside class="side">
+      <span class="label">Docs</span>
+      <nav aria-label="Docs">
+        {docs.map((d, n) => (
+          <a href={href(d.id)} class:list={{ active: d.id === id }}>
+            <span class="label">{String(n).padStart(2, '0')}</span>{d.data.title}
+          </a>
+        ))}
+      </nav>
+      <a href={`${SITE.repo}/issues`} class="label help">Need help? Open an issue ↗</a>
+    </aside>
+
+    <article>
+      <span class="label red">[Docs] {String(i).padStart(2, '0')}</span>
+      <h1 class="display">{title}</h1>
+      <p class="desc">{description}</p>
+      <div class="prose"><slot /></div>
+
+      <nav class="pager" aria-label="Previous and next">
+        {prev ? <a href={href(prev.id)} class="card"><span class="label">← Previous</span>{prev.data.title}</a> : <span />}
+        {next && <a href={href(next.id)} class="card next"><span class="label">Next →</span>{next.data.title}</a>}
+      </nav>
+    </article>
+
+    <aside class="toc">
+      {toc.length > 0 && <span class="label">On this page</span>}
+      {toc.map((h) => <a href={`#${h.slug}`}>{h.text}</a>)}
+    </aside>
+  </div>
+</Base>
+
+<style>
+  .docs {
+    display: grid; grid-template-columns: 220px minmax(0, 1fr) 200px; gap: 64px;
+    padding-top: 56px; align-items: start;
+  }
+  .side, .toc { position: sticky; top: 32px; display: flex; flex-direction: column; gap: 4px; }
+  .side nav { display: flex; flex-direction: column; gap: 2px; margin: 16px 0 32px; }
+  .side nav a {
+    display: flex; gap: 14px; align-items: baseline;
+    padding: 10px 14px; border-radius: 12px; text-decoration: none; color: var(--ink-2); font-size: 15px;
+  }
+  .side nav a:hover { background: var(--sand); color: var(--ink); }
+  .side nav a.active { background: var(--red); color: #fff; }
+  .side nav a.active .label { color: rgba(255, 255, 255, .75); }
+  .help { text-decoration: none; }
+  .help:hover { color: var(--red); }
+  .toc { gap: 10px; font-size: 14px; }
+  .toc a { color: var(--ink-2); text-decoration: none; }
+  .toc a:hover { color: var(--red); }
+  .toc .label { margin-bottom: 6px; }
+
+  h1 { font-size: clamp(44px, 6vw, 80px); margin: 16px 0 12px; }
+  .desc { font-size: 20px; color: var(--ink-2); margin: 0 0 40px; padding-bottom: 32px; border-bottom: 1px solid var(--line); }
+
+  .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 72px; }
+  .pager a { display: flex; flex-direction: column; gap: 8px; text-decoration: none; font: 400 24px/1.2 var(--display); transition: background .15s ease; }
+  .pager a:hover { background: var(--red-soft); }
+  .pager .next { text-align: right; grid-column: 2; }
+
+  @media (max-width: 1100px) { .docs { grid-template-columns: 200px minmax(0, 1fr); } .toc { display: none; } }
+  @media (max-width: 760px) {
+    .docs { grid-template-columns: 1fr; gap: 24px; padding-top: 24px; }
+    .side { position: static; }
+    .side nav { flex-direction: row; flex-wrap: wrap; margin-bottom: 0; }
+    .side nav .label, .help { display: none; }
+  }
+
+  /* Rendered markdown */
+  .prose :global(h2) { font: 400 34px/1.15 var(--display); margin: 56px 0 16px; scroll-margin-top: 24px; }
+  .prose :global(h3) { font: 600 18px/1.3 var(--body); margin: 32px 0 8px; }
+  .prose :global(p), .prose :global(li) { color: #2a2a2a; }
+  .prose :global(a) { color: var(--red); text-underline-offset: 3px; }
+  .prose :global(ul), .prose :global(ol) { padding-left: 22px; }
+  .prose :global(li) { margin: 6px 0; }
+  .prose :global(li::marker) { color: var(--red); }
+  .prose :global(:not(pre) > code) {
+    font: 400 .86em var(--mono); background: var(--sand); padding: 2px 6px; border-radius: 6px;
+  }
+  .prose :global(pre) {
+    font: 400 14px/1.6 var(--mono); padding: 20px 24px; border-radius: 16px;
+    background: var(--sand) !important; overflow-x: auto; border: 1px solid var(--line);
+  }
+  .prose :global(table) { width: 100%; border-collapse: collapse; font-size: 15px; margin: 24px 0; }
+  .prose :global(th) { text-align: left; font: 400 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+  .prose :global(th), .prose :global(td) { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+</style>

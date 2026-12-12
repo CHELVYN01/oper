@@ -1,0 +1,24 @@
+---
+import { SITE, url } from '../config';
+const year = new Date().getFullYear();
+---
+<footer class="wrap footer">
+  <hr class="rule" />
+  <div class="row">
+    <span class="label">v{SITE.version} · Encrypted · Serverless · MIT</span>
+    <nav class="label">
+      <a href={url('/docs/')}>Docs</a>
+      <a href={url('/about/')}>About</a>
+      <a href={url('/#donate')}>Donate</a>
+      <a href={SITE.repo}>GitHub</a>
+    </nav>
+    <span class="label">© {year} {SITE.author} · Made on Fedora</span>
+  </div>
+</footer>
+<style>
+  .footer { padding-top: 80px; padding-bottom: 40px; }
+  .row { display: flex; flex-wrap: wrap; gap: 16px 32px; justify-content: space-between; padding-top: 24px; }
+  nav { display: flex; gap: 24px; }
+  nav a { text-decoration: none; }
+  nav a:hover { color: var(--red); }
+</style>
