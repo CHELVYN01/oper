@@ -2,6 +2,7 @@
   import { tick } from "svelte";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
+  import { MEDIA_EXTENSIONS } from "#lib/media.ts";
   import TransferCard from "#lib/components/TransferCard.svelte";
   import { chat, MAX_CHAT_CHARS } from "#lib/stores/chat.svelte.ts";
   import { pairing } from "#lib/stores/pairing.svelte.ts";
@@ -31,6 +32,17 @@
   async function attach() {
     menu = false;
     const picked = await openDialog({ multiple: true, directory: false, title: `Send to ${peer.name}` });
+    if (picked) chat.sendFiles(deviceId, Array.isArray(picked) ? picked : [picked]);
+  }
+
+  async function attachMedia() {
+    menu = false;
+    const picked = await openDialog({
+      multiple: true,
+      directory: false,
+      title: `Send photos & videos to ${peer.name}`,
+      filters: [{ name: "Photos & videos", extensions: MEDIA_EXTENSIONS }],
+    });
     if (picked) chat.sendFiles(deviceId, Array.isArray(picked) ? picked : [picked]);
   }
 
@@ -265,6 +277,12 @@
           <span class="label grid size-9 place-items-center rounded-lg bg-brand-soft text-brand">Dir</span>
           <span class="flex-1"
             ><span class="block font-medium">Folder</span><span class="label text-muted">Keeps its structure</span></span
+          >
+        </button>
+        <button class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-surface" onclick={attachMedia}>
+          <span class="label grid size-9 place-items-center rounded-lg bg-brand-soft text-brand">Img</span>
+          <span class="flex-1"
+            ><span class="block font-medium">Photo &amp; video</span><span class="label text-muted">Shown as a gallery</span></span
           >
         </button>
         <button class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-surface" onclick={pasteClipboard}>

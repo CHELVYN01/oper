@@ -3,6 +3,8 @@
   import { chat } from "#lib/stores/chat.svelte.ts";
   import { fileTag, formatBytes, formatEta } from "#lib/format.ts";
   import type { Transfer } from "#lib/types.ts";
+  import Gallery from "#lib/components/Gallery.svelte";
+  import { mediaCount } from "#lib/media.ts";
 
   let { t, peerName }: { t: Transfer; peerName: string } = $props();
 
@@ -11,6 +13,8 @@
   const root = $derived(folder ? t.files[0].name.split("/")[0] : "");
   const single = $derived(!folder && t.files.length === 1);
   const pasted = $derived(t.kind === "clipboard" && single);
+  const media = $derived(t.kind === "media" && t.files.length > 0);
+  const counted = $derived(media ? mediaCount(t.files.map((f) => f.name)) : "");
   const count = $derived(`${t.files.length} file${t.files.length === 1 ? "" : "s"}`);
   const title = $derived(folder ? root : single ? t.files[0].name : count);
   const tag = $derived(folder ? "DIR" : single ? fileTag(t.files[0].name) : `×${t.files.length}`);
@@ -49,7 +53,15 @@
   <div class="w-[480px] max-w-[95%] rounded-[18px] border border-ink bg-white p-6">
     <p class="label text-brand">{status}</p>
     <p class="mt-3 text-[20px] font-semibold">
-      {peerName} wants to send {folder ? "a folder" : pasted ? "something from the clipboard" : single ? "a file" : `${t.files.length} items`}
+      {peerName} wants to send {folder
+        ? "a folder"
+        : pasted
+          ? "something from the clipboard"
+          : media
+            ? counted
+            : single
+              ? "a file"
+              : `${t.files.length} items`}
     </p>
     {#if folder}
       <p class="mt-2 flex items-center gap-3">
@@ -77,6 +89,38 @@
       <button class="rounded-full bg-brand px-8 py-2.5 font-medium text-white hover:bg-brand-dark" onclick={() => chat.respondOffer(t.id, true)}
         >Accept</button
       >
+    </div>
+  </div>
+{:else if media}
+  <div class="w-[480px] max-w-[95%] rounded-[18px] bg-surface p-3">
+    <Gallery {t} />
+    <div class="px-2 pt-3 pb-1">
+      <p class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <span class="max-w-full truncate font-medium" title={title}>{single ? title : counted}</span>
+        <span class="label truncate {t.status === 'failed' ? 'text-brand' : t.status === 'done' ? 'text-ok' : 'text-muted'}"
+          >{formatBytes(t.total)} · {t.status === "done" ? (t.incoming ? "Saved ✓" : "Sent ✓") : status}</span
+        >
+      </p>
+      {#if t.status === "running" || t.status === "waiting"}
+        <div class="mt-3 h-1 overflow-hidden rounded-full bg-line">
+          <div
+            class="h-full rounded-full transition-colors {live && hold ? 'bg-muted' : 'bg-brand'}"
+            style="width: {t.status === 'waiting' ? 0 : pct}%"
+          ></div>
+        </div>
+      {/if}
+      {#if live}
+        <div class="mt-3 flex justify-end gap-5">
+          <button class="label text-ink hover:underline" onclick={() => chat.pauseTransfer(t.id, !pausedHere)}
+            >{pausedHere ? "Resume" : "Pause"}</button
+          >
+          <button class="label text-brand hover:underline" onclick={() => chat.cancelTransfer(t.id)}>Cancel</button>
+        </div>
+      {:else if t.status === "done" && t.incoming && t.saved.length > 0}
+        <div class="mt-2 flex justify-end">
+          <button class="label text-ink hover:underline" onclick={() => revealItemInDir(t.saved)}>Show in folder</button>
+        </div>
+      {/if}
     </div>
   </div>
 {:else}

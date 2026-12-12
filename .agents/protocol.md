@@ -29,7 +29,8 @@ Source of truth in code: `src-tauri/src/net/protocol.rs`. **Update both together
 `kind`: `files` \| `folder` \| `media` \| `clipboard`.
 
 `kind` is only a hint for the UI. The receiver shows `folder` only if every entry sits inside one
-top-level folder (`a/…`), and `clipboard` only for a single loose file; otherwise it treats the
+top-level folder (`a/…`), `clipboard` only for a single loose file, and `media` only for loose
+photos/videos; otherwise it treats the
 offer as `files`.
 
 ### Clipboard
@@ -76,6 +77,15 @@ offer as `files`.
    hashing BLAKE3 on the fly. Size & hash match → rename to the final name (clash → ` (1)`).
 8. All done → `transfer_complete`. Failure / cancel → `transfer_cancel`, `.part` files deleted.
    The sender reports success only after `transfer_complete` (max 60 s).
+
+## Photos & videos (`kind: media`)
+
+- The sender uses `media` when every picked item is a loose photo/video file (by extension:
+  jpg jpeg png gif webp avif bmp heic heif tif tiff / mp4 m4v mov webm mkv avi 3gp). A folder of photos stays `folder`.
+- The receiver keeps `media` only if every entry is one path component with such an extension;
+  otherwise it shows `files`. SVG never counts (it's a document).
+- Thumbnails are made on each device from its own files (the sender's picks, the receiver's saved
+  files): nothing extra goes over the wire. Videos get an icon.
 
 ## Pause & resume
 

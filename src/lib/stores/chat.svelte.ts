@@ -67,6 +67,7 @@ class ChatStore {
         status: incoming ? "offered" : "waiting",
         reason: null,
         saved: [],
+        local: ev.type === "transfer_outgoing" ? ev.local : [],
         paused: [],
         speed: 0,
         sample: { at: 0, done: 0 },

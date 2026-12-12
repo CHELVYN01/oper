@@ -46,7 +46,7 @@ export type OfferKind = "files" | "folder" | "media" | "clipboard";
 /** `NodeEvent` for file transfers. */
 export type TransferEvent =
   | { type: "file_offer"; transfer: string; peer_id: string; name: string; kind: OfferKind; files: OfferFile[]; total: number }
-  | { type: "transfer_outgoing"; transfer: string; peer_id: string; kind: OfferKind; files: OfferFile[]; total: number }
+  | { type: "transfer_outgoing"; transfer: string; peer_id: string; kind: OfferKind; files: OfferFile[]; total: number; local: string[] }
   | { type: "transfer_progress"; transfer: string; done: number; total: number }
   | { type: "transfer_paused"; transfer: string; by: PausedBy }
   | { type: "transfer_resumed"; transfer: string; by: PausedBy }
@@ -69,6 +69,8 @@ export type Transfer = {
   reason: string | null;
   /** Receiver: top-level items saved (files, or the folder they were put in). */
   saved: string[];
+  /** Sender, `media` only: the local file of each entry (thumbnails). */
+  local: string[];
   /** Who is holding the transfer right now (empty = moving). */
   paused: PausedBy[];
   /** Smoothed speed in bytes/s (0 = unknown). */

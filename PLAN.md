@@ -146,7 +146,7 @@ bundled font (Jost) so it looks the same on Windows/Android. Logo: the "Swoosh" 
 - [x] Resume interrupted transfers (`resume_from`) + Pause/Resume, speed & time left
 - [x] Paste clipboard (text → chat, image → file)
 - [x] Code snippets (`format: code`) with a Copy button
-- [ ] Photo/video gallery card with thumbnails
+- [x] Photo/video gallery card with thumbnails
 - [x] "+" attach menu and drag-and-drop overlay (more menu items arrive with their features)
 
 ### Stage 2 — Windows & macOS

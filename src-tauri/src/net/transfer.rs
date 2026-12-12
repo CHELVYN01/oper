@@ -224,6 +224,8 @@ fn collect(picked: &[PathBuf]) -> Result<(Vec<Entry>, Vec<PathBuf>, OfferKind), 
     }
     let kind = if folders == 1 && picked.len() == 1 {
         OfferKind::Folder
+    } else if folders == 0 && entries.iter().all(|e| media_type(&e.path).is_some()) {
+        OfferKind::Media
     } else {
         OfferKind::Files
     };
@@ -279,6 +281,26 @@ fn push_entry(
     Ok(())
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MediaType {
+    /// A photo the webview can show as a thumbnail.
+    Image,
+    /// A photo format webviews can't show everywhere (HEIC, …): counted as a photo, no thumbnail.
+    OtherImage,
+    Video,
+}
+
+/// Photo / video by file extension (case-insensitive). SVG is left out on purpose: it's a document.
+pub fn media_type(name: &str) -> Option<MediaType> {
+    let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
+    match ext.as_str() {
+        "jpg" | "jpeg" | "png" | "gif" | "webp" | "avif" | "bmp" => Some(MediaType::Image),
+        "heic" | "heif" | "tif" | "tiff" => Some(MediaType::OtherImage),
+        "mp4" | "m4v" | "mov" | "webm" | "mkv" | "avi" | "3gp" => Some(MediaType::Video),
+        _ => None,
+    }
+}
+
 /// The peer's `kind` is only a hint for the UI: `folder` is kept only if every entry really
 /// sits inside one top-level folder, `clipboard` only for a single loose file.
 fn checked_kind(kind: OfferKind, paths: &[Vec<String>]) -> OfferKind {
@@ -296,6 +318,14 @@ fn checked_kind(kind: OfferKind, paths: &[Vec<String>]) -> OfferKind {
         }
         OfferKind::Clipboard if paths.len() == 1 && paths[0].len() == 1 => OfferKind::Clipboard,
         OfferKind::Clipboard => OfferKind::Files,
+        OfferKind::Media
+            if paths
+                .iter()
+                .all(|c| c.len() == 1 && media_type(&c[0]).is_some()) =>
+        {
+            OfferKind::Media
+        }
+        OfferKind::Media => OfferKind::Files,
         k => k,
     }
 }
@@ -1132,12 +1162,20 @@ impl Node {
         } = self
             .register(transfer, false, device_id)
             .ok_or(HandshakeError::Busy)?;
+        let local = match kind {
+            OfferKind::Media => paths
+                .iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect(),
+            _ => Vec::new(),
+        };
         self.emit(NodeEvent::TransferOutgoing {
             transfer: transfer.to_string(),
             peer_id: device_id.to_string(),
             kind,
             files: offer_files(&entries),
             total,
+            local,
         });
         let node = self.clone();
         let device_id = device_id.to_string();
@@ -1867,6 +1905,56 @@ mod tests {
             collect(&[proj.join("empty")])
                 .unwrap_err()
                 .contains("no files")
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn media_types() {
+        assert_eq!(media_type("IMG_0001.JPG"), Some(MediaType::Image));
+        assert_eq!(media_type("a.b.webp"), Some(MediaType::Image));
+        assert_eq!(media_type("phone.HEIC"), Some(MediaType::OtherImage));
+        assert_eq!(media_type("clip.mov"), Some(MediaType::Video));
+        for name in ["logo.svg", "jpg", "photo.jpg.exe", "notes.txt"] {
+            assert!(media_type(name).is_none(), "{name} is not media");
+        }
+    }
+
+    #[test]
+    fn photos_are_sent_as_media() {
+        let root = std::env::temp_dir().join(format!("oper-media-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        for n in ["a.jpg", "b.MP4", "c.txt"] {
+            std::fs::write(root.join(n), b"x").unwrap();
+        }
+        let kind = |names: &[&str]| {
+            let picked: Vec<PathBuf> = names.iter().map(|n| root.join(n)).collect();
+            collect(&picked).unwrap().2
+        };
+        assert_eq!(kind(&["a.jpg", "b.MP4"]), OfferKind::Media);
+        assert_eq!(kind(&["a.jpg", "c.txt"]), OfferKind::Files);
+        // A folder of photos is still a folder (structure matters more).
+        let folder = root.join("Trip");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("d.jpg"), b"x").unwrap();
+        assert_eq!(collect(&[folder]).unwrap().2, OfferKind::Folder);
+
+        let p = |v: &[&str]| -> Vec<Vec<String>> {
+            v.iter()
+                .map(|s| s.split('/').map(String::from).collect())
+                .collect()
+        };
+        assert_eq!(
+            checked_kind(OfferKind::Media, &p(&["x.png", "y.webm"])),
+            OfferKind::Media
+        );
+        assert_eq!(
+            checked_kind(OfferKind::Media, &p(&["x.png", "y.exe"])),
+            OfferKind::Files
+        );
+        assert_eq!(
+            checked_kind(OfferKind::Media, &p(&["T/x.png"])),
+            OfferKind::Files
         );
         let _ = std::fs::remove_dir_all(root);
     }

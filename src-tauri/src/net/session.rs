@@ -164,6 +164,8 @@ pub enum NodeEvent {
         kind: OfferKind,
         files: Vec<OfferFile>,
         total: u64,
+        /// `media` only: the local file of each entry, in order (for thumbnails).
+        local: Vec<String>,
     },
     TransferProgress {
         transfer: String,

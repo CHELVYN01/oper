@@ -244,6 +244,30 @@ async fn send_chat(
         .map_err(|e| e.to_string())
 }
 
+/// Let the webview load (via the asset protocol, whose scope starts empty) exactly the photos it
+/// shows as thumbnails: ones being sent as `media`, and ones just received. Nothing else.
+fn allow_thumbnails(app: &AppHandle, ev: &NodeEvent) {
+    let files: &[String] = match ev {
+        NodeEvent::TransferOutgoing { local, .. } => local,
+        NodeEvent::TransferDone {
+            ok: true, saved, ..
+        } => saved,
+        _ => return,
+    };
+    let scope = app.asset_protocol_scope();
+    for f in files {
+        let path = std::path::Path::new(f);
+        let image = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(net::transfer::media_type)
+            == Some(net::transfer::MediaType::Image);
+        if image && path.is_file() {
+            let _ = scope.allow_file(path);
+        }
+    }
+}
+
 /// Send files (local paths from the dialog / drag & drop) to a trusted device.
 /// Returns immediately with the transfer id; progress via `transfer://event`.
 #[tauri::command]
@@ -382,12 +406,14 @@ pub fn run() {
                     chat @ NodeEvent::Chat { .. } => {
                         let _ = handle.emit(EVT_CHAT, chat);
                     }
+                    t @ (NodeEvent::TransferOutgoing { .. } | NodeEvent::TransferDone { .. }) => {
+                        allow_thumbnails(&handle, &t);
+                        let _ = handle.emit(EVT_TRANSFER, t);
+                    }
                     t @ (NodeEvent::FileOffer { .. }
-                    | NodeEvent::TransferOutgoing { .. }
                     | NodeEvent::TransferProgress { .. }
                     | NodeEvent::TransferPaused { .. }
-                    | NodeEvent::TransferResumed { .. }
-                    | NodeEvent::TransferDone { .. }) => {
+                    | NodeEvent::TransferResumed { .. }) => {
                         let _ = handle.emit(EVT_TRANSFER, t);
                     }
                     other => {

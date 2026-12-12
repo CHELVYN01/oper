@@ -11,7 +11,7 @@
 - [x] Apply the FigCraft "OPER 2026" design to the UI (English text)
 - [x] Linux firewall script
 - [x] Stage 2: cross-OS testing (maintainer, with `docs/testing/cross-os.md`)
-- [ ] **Stage 1b (see PLAN.md §7)** ← next: ~~folders~~, ~~clipboard~~, ~~resume + speed/ETA~~ (done), gallery
+- [ ] **Stage 1b (see PLAN.md §7)** ← next: ~~folders~~, ~~clipboard~~, ~~resume + speed/ETA~~, ~~gallery~~ (done)
 
 ## Done
 
@@ -28,6 +28,14 @@
 - [x] First UI: device sidebar + local device info
 
 ## Session log
+
+### 2026-12-12 — photo & video gallery (branch `feat/gallery`)
+- `kind: media` detected when every pick is a loose photo/video (`transfer::media_type`); the receiver re-checks it.
+- `TransferOutgoing` gained `local` (sender's files, media only). Thumbnails load via Tauri's asset
+  protocol (`protocol-asset` feature) with an **empty scope**; `lib.rs::allow_thumbnails` opens it per photo
+  (sent as media, or just saved). Videos: ▶ tile. Click a tile → show in folder.
+- UI: `Gallery.svelte` (big tile + 4 small, "+N"), `media.ts`, "Photo & video" item in the "+" menu.
+- Tests: `media_types`, `photos_are_sent_as_media`, pentest `spoofed_media_kind_is_shown_as_files` (45 total).
 
 ### 2026-12-12 — resume, pause & speed/ETA (branch `feat/resume`)
 - `transfer.rs` reworked: connections are boxed (`Conn`), frames are read on their own task (`Reader`),
