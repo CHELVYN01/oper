@@ -9,16 +9,16 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tokio::net::TcpStream;
 
-use crate::device::DEFAULT_PORT;
+use crate::device::{DEFAULT_PORT, DeviceInfo};
 use crate::net::discovery::{Peer, Via};
+use crate::net::session::{self, Remote};
 
 /// Panjang maksimum nama host (RFC 1035).
 pub const MAX_HOST_LEN: usize = 253;
 /// Batas jumlah perangkat manual.
 pub const MAX_MANUAL_PEERS: usize = 64;
-/// Batas waktu resolve DNS + koneksi TCP saat mengecek status.
+/// Batas waktu resolve DNS, koneksi TCP, dan handshake saat mengecek status.
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 /// Jeda antar pengecekan status.
 pub const PROBE_INTERVAL: Duration = Duration::from_secs(10);
@@ -177,9 +177,18 @@ pub fn is_tailscale_ip(ip: IpAddr) -> bool {
     }
 }
 
-/// Resolve alamat lalu coba koneksi TCP. Mengembalikan alamat IP yang ditemukan
-/// dan apakah port Oper bisa dijangkau.
-pub async fn probe(target: &Target) -> (Vec<String>, bool) {
+/// Hasil cek status satu perangkat manual.
+#[derive(Debug, Clone, Default)]
+pub struct ProbeResult {
+    /// Alamat IP hasil resolve.
+    pub addrs: Vec<String>,
+    /// Identitas dari `hello` bila lawannya app Oper; `None` = offline / bukan Oper.
+    pub remote: Option<Remote>,
+}
+
+/// Resolve alamat lalu lakukan handshake `hello`. "Online" hanya bila lawannya
+/// benar-benar app Oper dengan versi protokol yang sama.
+pub async fn probe(target: &Target, local: &DeviceInfo) -> ProbeResult {
     let addrs: Vec<std::net::SocketAddr> = match tokio::time::timeout(
         PROBE_TIMEOUT,
         tokio::net::lookup_host((target.host.as_str(), target.port)),
@@ -187,22 +196,28 @@ pub async fn probe(target: &Target) -> (Vec<String>, bool) {
     .await
     {
         Ok(Ok(it)) => it.take(8).collect(),
-        _ => return (Vec::new(), false),
+        _ => return ProbeResult::default(),
     };
     let ips = addrs.iter().map(|a| a.ip().to_string()).collect();
     for addr in &addrs {
-        if let Ok(Ok(_)) = tokio::time::timeout(PROBE_TIMEOUT, TcpStream::connect(addr)).await {
-            return (ips, true);
+        if let Ok(remote) = session::hello(*addr, local, PROBE_TIMEOUT).await {
+            return ProbeResult {
+                addrs: ips,
+                remote: Some(remote),
+            };
         }
     }
-    (ips, false)
+    ProbeResult {
+        addrs: ips,
+        remote: None,
+    }
 }
 
 #[derive(Debug, Clone)]
 struct Entry {
     target: Target,
     addrs: Vec<String>,
-    online: bool,
+    remote: Option<Remote>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -233,7 +248,7 @@ impl ManualPeers {
                 entries.push(Entry {
                     target: t,
                     addrs: Vec::new(),
-                    online: false,
+                    remote: None,
                 });
             }
         }
@@ -254,7 +269,7 @@ impl ManualPeers {
         entries.push(Entry {
             target,
             addrs: Vec::new(),
-            online: false,
+            remote: None,
         });
         self.save(&entries);
         Ok(())
@@ -277,12 +292,12 @@ impl ManualPeers {
     }
 
     /// Perbarui hasil probe. `true` bila ada perubahan yang perlu dikirim ke UI.
-    pub fn set_status(&self, target: &Target, addrs: Vec<String>, online: bool) -> bool {
+    pub fn set_status(&self, target: &Target, result: ProbeResult) -> bool {
         let mut entries = self.lock();
         match entries.iter_mut().find(|e| &e.target == target) {
-            Some(e) if e.online != online || e.addrs != addrs => {
-                e.online = online;
-                e.addrs = addrs;
+            Some(e) if e.remote != result.remote || e.addrs != result.addrs => {
+                e.remote = result.remote;
+                e.addrs = result.addrs;
                 true
             }
             _ => false,
@@ -294,9 +309,20 @@ impl ManualPeers {
             .iter()
             .map(|e| Peer {
                 id: e.target.id(),
-                name: e.target.display_name(),
-                os: "unknown".into(),
-                version: String::new(),
+                // Nama & OS asli dari `hello` bila pernah tersambung.
+                name: e
+                    .remote
+                    .as_ref()
+                    .map_or_else(|| e.target.display_name(), |r| r.name.clone()),
+                os: e
+                    .remote
+                    .as_ref()
+                    .map_or_else(|| "unknown".into(), |r| r.os.clone()),
+                version: e
+                    .remote
+                    .as_ref()
+                    .map(|r| r.version.clone())
+                    .unwrap_or_default(),
                 addrs: if e.addrs.is_empty() {
                     vec![e.target.host.clone()]
                 } else {
@@ -304,7 +330,7 @@ impl ManualPeers {
                 },
                 port: e.target.port,
                 via: e.target.via(),
-                online: e.online,
+                online: e.remote.is_some(),
             })
             .collect()
     }
@@ -439,22 +465,60 @@ mod tests {
         let store = ManualPeers::load(&dir);
         let a = Target::parse("10.0.0.2").unwrap();
         store.add(a.clone()).unwrap();
-        assert!(store.set_status(&a, vec!["10.0.0.2".into()], true));
-        assert!(!store.set_status(&a, vec!["10.0.0.2".into()], true));
-        assert!(store.peers()[0].online);
+        let online = || ProbeResult {
+            addrs: vec!["10.0.0.2".into()],
+            remote: Some(Remote {
+                id: uuid::Uuid::new_v4().to_string(),
+                name: "Laptop-B".into(),
+                os: "windows".into(),
+                version: "0.1.0".into(),
+            }),
+        };
+        let first = online();
+        assert!(store.set_status(&a, first.clone()));
+        assert!(!store.set_status(&a, first));
+        let p = &store.peers()[0];
+        assert!(p.online);
+        assert_eq!((p.name.as_str(), p.os.as_str()), ("Laptop-B", "windows"));
+        assert!(store.set_status(&a, ProbeResult::default()));
+        assert!(!store.peers()[0].online);
+        assert_eq!(store.peers()[0].name, "10.0.0.2");
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    #[tokio::test]
-    async fn probe_detects_open_and_closed_ports() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let (addrs, online) = probe(&t("127.0.0.1", port)).await;
-        assert!(online);
-        assert_eq!(addrs, vec!["127.0.0.1"]);
+    fn device(name: &str) -> DeviceInfo {
+        DeviceInfo {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: name.into(),
+            os: "linux".into(),
+            version: "0.1.0".into(),
+            port: 0,
+        }
+    }
 
-        drop(listener);
-        let (_, online) = probe(&t("127.0.0.1", port)).await;
-        assert!(!online);
+    #[tokio::test]
+    async fn probe_online_only_for_real_oper() {
+        let me = device("Me");
+
+        // App Oper sungguhan → online + identitas asli.
+        let listener = session::bind(0).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(session::serve(
+            listener,
+            device("Laptop-B"),
+            Default::default(),
+        ));
+        let r = probe(&t("127.0.0.1", port), &me).await;
+        assert_eq!(r.addrs, vec!["127.0.0.1"]);
+        assert_eq!(r.remote.map(|r| r.name).as_deref(), Some("Laptop-B"));
+
+        // Port terbuka tapi bukan Oper (diam saja) → offline.
+        let other = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = other.local_addr().unwrap().port();
+        assert!(probe(&t("127.0.0.1", port), &me).await.remote.is_none());
+
+        // Port tertutup → offline.
+        drop(other);
+        assert!(probe(&t("127.0.0.1", port), &me).await.remote.is_none());
     }
 }

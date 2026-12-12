@@ -129,6 +129,7 @@ yang dibundel (mis. Jost) agar sama di Windows/Android.
 - [x] Setup project Tauri 2 + Svelte + Tailwind
 - [x] Discovery mDNS di LAN, daftar perangkat online
 - [x] Tambah perangkat manual (IP / nama MagicDNS Tailscale)
+- [x] Listener TCP + framing berbatas + handshake `hello` (anti-slowloris, anti-flood)
 - [ ] Pairing kode 6 digit + koneksi TLS
 - [ ] Chat real-time
 - [ ] Kirim file (drag-drop + tombol +) dengan kartu Accept/Decline

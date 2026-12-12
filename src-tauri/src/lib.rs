@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use device::DeviceInfo;
 use net::discovery::{Discovery, Peer};
 use net::manual::{self, ManualPeers, Target};
+use net::session::{self, ListenerConfig};
 use tauri::{AppHandle, Emitter, Manager};
 
 /// Event ke UI saat daftar perangkat berubah. Payload: `Vec<Peer>` (LAN + manual).
@@ -42,10 +43,28 @@ fn emit_devices(app: &AppHandle) {
 
 /// Cek status satu perangkat manual, kirim event bila berubah.
 async fn probe_and_emit(app: &AppHandle, manual: &ManualPeers, target: &Target) {
-    let (addrs, online) = manual::probe(target).await;
-    if manual.set_status(target, addrs, online) {
+    let Some(local) = app.try_state::<AppState>().map(|s| s.local.clone()) else {
+        return;
+    };
+    let result = manual::probe(target, &local).await;
+    if manual.set_status(target, result) {
         emit_devices(app);
     }
+}
+
+/// Buka port Oper dan layani handshake `hello`. Gagal bind (mis. port dipakai) hanya
+/// dicatat: discovery & perangkat manual tetap jalan, tapi perangkat lain tidak bisa
+/// menyambung ke sini.
+fn spawn_listener(local: DeviceInfo) {
+    tauri::async_runtime::spawn(async move {
+        match session::bind(local.port).await {
+            Ok(listener) => {
+                eprintln!("[oper] mendengarkan di port {}", local.port);
+                session::serve(listener, local, ListenerConfig::default()).await;
+            }
+            Err(e) => eprintln!("[oper] gagal membuka port {}: {e}", local.port),
+        }
+    });
 }
 
 /// Loop latar: cek semua perangkat manual secara paralel setiap `PROBE_INTERVAL`.
@@ -121,6 +140,7 @@ pub fn run() {
                 }
             };
 
+            spawn_listener(local.clone());
             app.manage(AppState {
                 local,
                 discovery: Mutex::new(discovery),

@@ -3,14 +3,16 @@
 Sumber kebenaran kode: `src-tauri/src/net/protocol.rs`. **Update keduanya bersamaan.**
 
 - Transport: TCP (port default **53317**), dibungkus TLS setelah pairing.
-- Framing: `u32` big-endian panjang + payload JSON untuk pesan kontrol;
-  data file dikirim sebagai frame biner (`file_chunk`) setelah `file_accept`.
+- Framing (`net/frame.rs`): `[u32 BE len][u8 kind][payload]`, `len` = 1 + panjang payload.
+  `kind 0` = JSON `Message`, `kind 1` = data biner (isi file setelah `file_chunk`).
+  Payload maks **4 MiB** (`MAX_FRAME_LEN`); panjang dicek sebelum alokasi.
+- Versi protokol: `PROTOCOL_VERSION = 1` di `hello.proto`. Beda → koneksi ditolak.
 - JSON memakai tag `type` dengan nama snake_case.
 - **Tanpa batas ukuran**: chunk 1 MiB, ditulis langsung ke `<nama>.part`, tidak pernah dimuat utuh ke memori.
 
 | `type` | Field | Arah | Keterangan |
 |---|---|---|---|
-| `hello` | `id`, `name`, `os`, `version` | dua arah | Pertama kali terhubung |
+| `hello` | `proto`, `id`, `name`, `os`, `version` | dua arah | Wajib jadi pesan pertama |
 | `pair_request` | `code` | A → B | Kode 6 digit tampil di kedua layar |
 | `pair_confirm` | `ok` | B → A | Hasil pairing |
 | `chat` | `text`, `format`, `lang?`, `ts` | dua arah | `format`: `text` \| `code`; `ts` = epoch ms |
@@ -48,6 +50,13 @@ Sumber kebenaran kode: `src-tauri/src/net/protocol.rs`. **Update keduanya bersam
 {"type":"file_reject","transfer":"5f0c…","reason":"no_space"}
 ```
 
-## Versi
+## Handshake (`net/session.rs`)
 
-Field `version` di `hello` = versi app. Jika major berbeda → tolak koneksi dengan pesan jelas.
+1. Klien sambung → kirim `hello`.
+2. Server menunggu maks **5 dtk**. Pesan pertama harus `hello`, `proto` sama, `id` bukan milik sendiri.
+   `name`/`os`/`version` dibersihkan (karakter kontrol & bidi dibuang, panjang dibatasi).
+3. Server balas `hello`; klien memvalidasi dengan aturan yang sama.
+4. Belum ada pairing/TLS → koneksi ditutup setelah handshake (sesi menyusul).
+
+Server membatasi **64 koneksi bersamaan**; kelebihan langsung ditutup.
+`version` = versi app, hanya informasi; kompatibilitas ditentukan `proto`.
