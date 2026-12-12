@@ -142,7 +142,7 @@ bundled font (Jost) so it looks the same on Windows/Android. Logo: the "Swoosh" 
 - [x] Apply the FigCraft "OPER 2026" design to the UI (Home + Chat), English UI text
 
 ### Stage 1b — Send Anything
-- [ ] Send whole folders (relative paths + sanitizing)
+- [x] Send whole folders (relative paths + sanitizing)
 - [ ] Resume interrupted transfers (`resume_from`) + Pause/Resume
 - [ ] Paste clipboard (text → chat, image → file)
 - [x] Code snippets (`format: code`) with a Copy button

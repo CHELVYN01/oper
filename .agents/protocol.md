@@ -28,6 +28,19 @@ Source of truth in code: `src-tauri/src/net/protocol.rs`. **Update both together
 
 `kind`: `files` \| `folder` \| `media` \| `clipboard`.
 
+`kind` is only a hint for the UI. The receiver shows `folder` only if every entry sits inside one
+top-level folder (`a/…`); otherwise it treats the offer as `files`.
+
+### Folders
+
+- The sender walks the folder recursively, sorted by name. **Links are never followed** (a link could
+  point outside the folder or loop), sockets/pipes/devices are skipped. A folder with no files is refused.
+- Every file is an entry with its path relative to the folder's parent: `Photos/2026/a.jpg`.
+- Empty sub-folders are not sent (entries are files only).
+- One folder picked alone → `kind: folder`; files and folders mixed → `kind: files` (paths still kept).
+- The receiver puts the folder at `Downloads/<name>/`, or `Downloads/<name> (1)/` if that name exists —
+  it never merges into an existing folder.
+
 ## Entry & path rules
 
 - `path` is relative with `/` separators, e.g. `project-oper/src/main.rs`.

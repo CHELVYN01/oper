@@ -33,7 +33,7 @@ use crate::error::OperError;
 use crate::net::discovery::{MAX_META_CHARS, MAX_NAME_CHARS};
 use crate::net::frame::{Frame, FrameError, read_frame, write_message};
 use crate::net::identity::Identity;
-use crate::net::protocol::{ChatFormat, Message, PROTOCOL_VERSION};
+use crate::net::protocol::{ChatFormat, Message, OfferKind, PROTOCOL_VERSION};
 use crate::net::sanitize::clean;
 use crate::net::tls::{self, SERVER_NAME, peer_fingerprint};
 use crate::net::transfer::{OfferFile, TransferCtl};
@@ -147,6 +147,7 @@ pub enum NodeEvent {
         transfer: String,
         peer_id: String,
         name: String,
+        kind: OfferKind,
         files: Vec<OfferFile>,
         total: u64,
     },
@@ -154,6 +155,7 @@ pub enum NodeEvent {
     TransferOutgoing {
         transfer: String,
         peer_id: String,
+        kind: OfferKind,
         files: Vec<OfferFile>,
         total: u64,
     },
@@ -626,11 +628,11 @@ impl Node {
                 match within(limit, async { Ok(read_frame(&mut tls).await?) }).await? {
                     Frame::Control(Message::FileOffer {
                         transfer,
+                        kind,
                         entries,
                         total,
-                        ..
                     }) => {
-                        self.receive_offer(tls, &v.remote, transfer, entries, total)
+                        self.receive_offer(tls, &v.remote, transfer, kind, entries, total)
                             .await
                     }
                     first => {

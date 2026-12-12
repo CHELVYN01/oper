@@ -60,6 +60,7 @@ class ChatStore {
         id: ev.transfer,
         peerId: ev.peer_id,
         incoming,
+        kind: ev.kind,
         files: ev.files,
         total: ev.total,
         done: 0,
@@ -102,7 +103,7 @@ class ChatStore {
       this.push(deviceId, {
         key: nextKey++,
         kind: "text",
-        text: `${paths.length} file${paths.length > 1 ? "s" : ""}`,
+        text: `${paths.length} item${paths.length > 1 ? "s" : ""}`,
         format: "text",
         incoming: false,
         ts: Date.now(),

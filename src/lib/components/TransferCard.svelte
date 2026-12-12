@@ -7,9 +7,14 @@
   let { t, peerName }: { t: Transfer; peerName: string } = $props();
 
   const pct = $derived(t.total > 0 ? Math.min(100, Math.floor((t.done / t.total) * 100)) : 100);
-  const single = $derived(t.files.length === 1);
-  const title = $derived(single ? t.files[0].name : `${t.files.length} files`);
-  const tag = $derived(single ? fileTag(t.files[0].name) : `×${t.files.length}`);
+  const folder = $derived(t.kind === "folder" && t.files.length > 0);
+  const root = $derived(folder ? t.files[0].name.split("/")[0] : "");
+  const single = $derived(!folder && t.files.length === 1);
+  const count = $derived(`${t.files.length} file${t.files.length === 1 ? "" : "s"}`);
+  const title = $derived(folder ? root : single ? t.files[0].name : count);
+  const tag = $derived(folder ? "DIR" : single ? fileTag(t.files[0].name) : `×${t.files.length}`);
+  /** Inside a folder offer, list paths without the folder's own name. */
+  const shown = (name: string) => (folder ? name.slice(root.length + 1) : name);
   const status = $derived.by(() => {
     switch (t.status) {
       case "offered":
@@ -19,6 +24,7 @@
       case "running":
         return `${pct}% · ${formatBytes(t.done)} of ${formatBytes(t.total)}`;
       case "done":
+        if (folder) return t.incoming ? "Saved to Downloads · structure kept ✓" : "Sent · structure kept ✓";
         return t.incoming ? "Saved to Downloads · verified ✓" : "Sent · verified ✓";
       case "failed":
         return t.reason ?? "Failed";
@@ -30,12 +36,22 @@
   <div class="w-[480px] max-w-[95%] rounded-[18px] border border-ink bg-white p-6">
     <p class="label text-brand">{status}</p>
     <p class="mt-3 text-[20px] font-semibold">
-      {peerName} wants to send {single ? "a file" : `${t.files.length} items`}
+      {peerName} wants to send {folder ? "a folder" : single ? "a file" : `${t.files.length} items`}
     </p>
+    {#if folder}
+      <p class="mt-2 flex items-center gap-3">
+        <span class="label grid size-10 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand">Dir</span>
+        <span class="min-w-0"
+          ><span class="block truncate font-medium" title={root}>{root}</span><span class="label text-muted"
+            >{count} · structure kept</span
+          ></span
+        >
+      </p>
+    {/if}
     <ul class="mt-3 max-h-32 space-y-1 overflow-y-auto">
       {#each t.files.slice(0, 50) as f, i (i)}
         <li class="label flex justify-between gap-3 text-muted">
-          <span class="truncate" title={f.name}>{f.name}</span><span class="shrink-0">{formatBytes(f.size)}</span>
+          <span class="truncate" title={f.name}>{shown(f.name)}</span><span class="shrink-0">{formatBytes(f.size)}</span>
         </li>
       {/each}
       {#if t.files.length > 50}<li class="label text-muted">+{t.files.length - 50} more</li>{/if}
@@ -57,7 +73,7 @@
       <div class="min-w-0 flex-1">
         <p class="truncate font-medium" title={title}>{title}</p>
         <p class="label mt-1 truncate {t.status === 'failed' ? 'text-brand' : t.status === 'done' ? 'text-ok' : 'text-muted'}">
-          {formatBytes(t.total)} · {status}
+          {folder ? `${count} · ` : ""}{formatBytes(t.total)} · {status}
         </p>
       </div>
     </div>

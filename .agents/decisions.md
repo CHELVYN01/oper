@@ -42,3 +42,5 @@ Format: date · decision · reason. Don't reopen these without the maintainer's 
 | 2026-12-12 | App icons generated from `design/logo/oper-app-icon.svg` (macOS-style grid margin) via `npx tauri icon` | One source for Linux/macOS/Windows/Android/iOS |
 | 2026-12-12 | License **PolyForm Noncommercial 1.0.0** (`LICENSE.md`), copyright holder CHELVYN01 | Free for personal use but no commercial use; MIT would allow commercial use. Not an OSI "open source" license |
 | 2026-12-12 | **Everything in the repository is English** (docs, comments, messages, commits, PRs) | Oper is built for an international audience |
+| 2026-12-12 | Folders: links are never followed, empty sub-folders aren't sent, a received folder never merges into an existing one (`Name (1)`) | Links can leak files outside the folder or loop; entries are files only; merging could plant files next to the user's own |
+| 2026-12-12 | The offer's `kind` is a UI hint only, re-checked by the receiver | A sender could label loose files as "a folder" |

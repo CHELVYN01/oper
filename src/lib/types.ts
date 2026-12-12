@@ -40,10 +40,13 @@ export const EVT_TRANSFER = "transfer://event";
 
 export type OfferFile = { name: string; size: number };
 
+/** `files` = loose files; `folder` = one folder (structure kept). */
+export type OfferKind = "files" | "folder" | "media" | "clipboard";
+
 /** `NodeEvent` for file transfers. */
 export type TransferEvent =
-  | { type: "file_offer"; transfer: string; peer_id: string; name: string; files: OfferFile[]; total: number }
-  | { type: "transfer_outgoing"; transfer: string; peer_id: string; files: OfferFile[]; total: number }
+  | { type: "file_offer"; transfer: string; peer_id: string; name: string; kind: OfferKind; files: OfferFile[]; total: number }
+  | { type: "transfer_outgoing"; transfer: string; peer_id: string; kind: OfferKind; files: OfferFile[]; total: number }
   | { type: "transfer_progress"; transfer: string; done: number; total: number }
   | { type: "transfer_done"; transfer: string; ok: boolean; reason: string | null; saved: string[] };
 
@@ -52,12 +55,14 @@ export type Transfer = {
   id: string;
   peerId: string;
   incoming: boolean;
+  kind: OfferKind;
   files: OfferFile[];
   total: number;
   done: number;
   /** offered = waiting for your answer; waiting = waiting for the other device's answer */
   status: "offered" | "waiting" | "running" | "done" | "failed";
   reason: string | null;
+  /** Receiver: top-level items saved (files, or the folder they were put in). */
   saved: string[];
 };
 

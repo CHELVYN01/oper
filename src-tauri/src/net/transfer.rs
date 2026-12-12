@@ -8,6 +8,10 @@
 //! 5. The receiver writes to a hidden `.part`, hashes BLAKE3 on the fly, and only
 //!    renames to the final name if size & hash match. Then `transfer_complete`.
 //!
+//! Folders: the sender walks them (symlinks are never followed, special files skipped) and sends
+//! every file with its relative path (`Photos/2026/a.jpg`); the receiver recreates the structure.
+//! Empty sub-folders are not sent — only files.
+//!
 //! Cancel from either side → `transfer_cancel` + the connection closes; `.part` is deleted.
 //! Network data is untrusted: file names are strictly filtered, byte counts are capped by
 //! the offered sizes, chunks must arrive in order, data before Accept → connection dropped.
@@ -170,6 +174,109 @@ fn unique(dir: &Path, name: &str) -> PathBuf {
         .unwrap_or(first)
 }
 
+/// What the user picked (files and/or folders) → offer entries + the local file behind each.
+/// Folders are walked recursively; links inside them are skipped so nothing outside the folder
+/// is ever sent. One folder alone → `OfferKind::Folder`, anything else → `Files`.
+fn collect(picked: &[PathBuf]) -> Result<(Vec<Entry>, Vec<PathBuf>, OfferKind), String> {
+    let mut entries = Vec::new();
+    let mut files = Vec::new();
+    let mut folders = 0;
+    for p in picked {
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .ok_or_else(|| format!("Can't send {}", p.display()))?;
+        // The user's own pick may be a link (follow it); links *inside* folders are not followed.
+        let meta = std::fs::metadata(p).map_err(|_| format!("Can't read {}", p.display()))?;
+        if meta.is_dir() {
+            folders += 1;
+            let before = entries.len();
+            walk(p, &name, 1, &mut entries, &mut files)?;
+            if entries.len() == before {
+                return Err(format!("{name} has no files to send"));
+            }
+        } else if meta.is_file() {
+            push_entry(&mut entries, &mut files, name, meta.len(), p.clone())?;
+        } else {
+            return Err(format!("{name} is not a file or folder"));
+        }
+    }
+    let kind = if folders == 1 && picked.len() == 1 {
+        OfferKind::Folder
+    } else {
+        OfferKind::Files
+    };
+    Ok((entries, files, kind))
+}
+
+fn walk(
+    dir: &Path,
+    rel: &str,
+    depth: usize,
+    entries: &mut Vec<Entry>,
+    files: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+    let mut items = std::fs::read_dir(dir)
+        .and_then(|it| it.collect::<std::io::Result<Vec<_>>>())
+        .map_err(|e| format!("Can't read {rel}: {e}"))?;
+    items.sort_by_key(|e| e.file_name());
+    for item in items {
+        let path = format!("{rel}/{}", item.file_name().to_string_lossy());
+        // `file_type` does not follow links.
+        let ft = item
+            .file_type()
+            .map_err(|e| format!("Can't read {path}: {e}"))?;
+        if ft.is_dir() {
+            if depth + 1 >= MAX_DEPTH {
+                return Err(format!("{rel} is nested too deeply"));
+            }
+            walk(&item.path(), &path, depth + 1, entries, files)?;
+        } else if ft.is_file() {
+            let size = item
+                .metadata()
+                .map_err(|e| format!("Can't read {path}: {e}"))?
+                .len();
+            push_entry(entries, files, path, size, item.path())?;
+        }
+        // Links, sockets, pipes, devices: skipped.
+    }
+    Ok(())
+}
+
+fn push_entry(
+    entries: &mut Vec<Entry>,
+    files: &mut Vec<PathBuf>,
+    path: String,
+    size: u64,
+    local: PathBuf,
+) -> Result<(), String> {
+    if entries.len() >= MAX_ENTRIES {
+        return Err(OfferError::TooMany.to_string());
+    }
+    entries.push(Entry { path, size });
+    files.push(local);
+    Ok(())
+}
+
+/// The peer's `kind` is only a hint for the UI: `folder` is kept only if every entry really
+/// sits inside one top-level folder.
+fn checked_kind(kind: OfferKind, paths: &[Vec<String>]) -> OfferKind {
+    match kind {
+        OfferKind::Folder => {
+            let top = paths.first().map(|c| c[0].to_lowercase());
+            let one_folder = paths
+                .iter()
+                .all(|c| c.len() > 1 && Some(c[0].to_lowercase()) == top);
+            if one_folder {
+                OfferKind::Folder
+            } else {
+                OfferKind::Files
+            }
+        }
+        k => k,
+    }
+}
+
 fn offer_files(entries: &[Entry]) -> Vec<OfferFile> {
     entries
         .iter()
@@ -318,6 +425,7 @@ impl Node {
         stream: S,
         remote: &Remote,
         transfer: Uuid,
+        kind: OfferKind,
         entries: Vec<Entry>,
         total: u64,
     ) -> Result<(), HandshakeError> {
@@ -339,6 +447,7 @@ impl Node {
             transfer: transfer.to_string(),
             peer_id: remote.id.clone(),
             name: remote.name.clone(),
+            kind: checked_kind(kind, &paths),
             files: offer_files(&entries),
             total,
         });
@@ -511,7 +620,15 @@ impl Node {
                             .await
                             .map_err(|e| format!("Can't save file: {e}"))?;
                         finished[i] = true;
-                        saved.push(dest.to_string_lossy().into_owned());
+                        // One entry per top-level item: the file, or the folder it was put in.
+                        let top = match tops.get(&paths[i][0].to_lowercase()) {
+                            Some(dir) if paths[i].len() > 1 => dir.clone(),
+                            _ => dest,
+                        };
+                        let top = top.to_string_lossy().into_owned();
+                        if !saved.contains(&top) {
+                            saved.push(top);
+                        }
                         if finished.iter().all(|d| *d) {
                             return Ok(());
                         }
@@ -539,7 +656,7 @@ impl Node {
 
     // ------------------------------------------------------------------ sending
 
-    /// Start sending `paths` (regular files) to a trusted device. Returns right away with the
+    /// Start sending `paths` (files and/or folders) to a trusted device. Returns right away with the
     /// transfer id; the result arrives via `TransferProgress` / `TransferDone` events.
     pub async fn send_files(
         self: &Arc<Self>,
@@ -551,25 +668,11 @@ impl Node {
         if paths.len() > MAX_ENTRIES {
             return Err(bad(OfferError::TooMany));
         }
-        let mut entries = Vec::with_capacity(paths.len());
-        for p in &paths {
-            let meta = tokio::fs::metadata(p)
-                .await
-                .map_err(|_| HandshakeError::BadOffer(format!("Can't read {}", p.display())))?;
-            if !meta.is_file() {
-                return Err(HandshakeError::BadOffer(
-                    "Sending folders is coming soon".into(),
-                ));
-            }
-            let name = p
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            entries.push(Entry {
-                path: name,
-                size: meta.len(),
-            });
-        }
+        // Walking a big folder touches the disk a lot: keep it off the async workers.
+        let (entries, paths, kind) = tokio::task::spawn_blocking(move || collect(&paths))
+            .await
+            .map_err(|_| HandshakeError::BadOffer("internal".into()))?
+            .map_err(HandshakeError::BadOffer)?;
         let total = entries
             .iter()
             .try_fold(0u64, |acc, e| acc.checked_add(e.size))
@@ -581,6 +684,7 @@ impl Node {
         self.emit(NodeEvent::TransferOutgoing {
             transfer: transfer.to_string(),
             peer_id: device_id.to_string(),
+            kind,
             files: offer_files(&entries),
             total,
         });
@@ -589,7 +693,9 @@ impl Node {
         tokio::spawn(async move {
             let _reg = reg;
             let r = node
-                .send_task(&device_id, &addrs, transfer, entries, paths, total, cancel)
+                .send_task(
+                    &device_id, &addrs, transfer, kind, entries, paths, total, cancel,
+                )
                 .await;
             node.finish(transfer, r.map(|_| Vec::new()));
         });
@@ -602,6 +708,7 @@ impl Node {
         device_id: &str,
         addrs: &[SocketAddr],
         transfer: Uuid,
+        kind: OfferKind,
         entries: Vec<Entry>,
         paths: Vec<PathBuf>,
         total: u64,
@@ -616,7 +723,7 @@ impl Node {
             &mut wr,
             &Message::FileOffer {
                 transfer,
-                kind: OfferKind::Files,
+                kind,
                 entries: entries.clone(),
                 total,
             },
@@ -1022,6 +1129,124 @@ mod tests {
             Some("Device is not paired")
         );
         let _ = std::fs::remove_dir_all(src);
+    }
+
+    /// Proj/a.txt, Proj/sub/b.txt, Proj/sub/deeper/c.bin, an empty folder and (unix) a link
+    /// pointing outside the folder.
+    fn sample_tree(root: &Path) -> PathBuf {
+        let proj = root.join("Proj");
+        std::fs::create_dir_all(proj.join("sub/deeper")).unwrap();
+        std::fs::create_dir_all(proj.join("empty")).unwrap();
+        std::fs::write(proj.join("a.txt"), b"alpha").unwrap();
+        std::fs::write(proj.join("sub/b.txt"), b"bravo").unwrap();
+        std::fs::write(
+            proj.join("sub/deeper/c.bin"),
+            random_bytes(CHUNK_SIZE + 7, 3),
+        )
+        .unwrap();
+        std::fs::write(root.join("outside.txt"), b"secret").unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.join("outside.txt"), proj.join("link.txt")).unwrap();
+            std::os::unix::fs::symlink(root, proj.join("loop")).unwrap();
+        }
+        proj
+    }
+
+    #[test]
+    fn collect_walks_folders_without_following_links() {
+        let root = std::env::temp_dir().join(format!("oper-walk-{}", Uuid::new_v4()));
+        let proj = sample_tree(&root);
+
+        let (entries, files, kind) = collect(std::slice::from_ref(&proj)).unwrap();
+        assert_eq!(kind, OfferKind::Folder);
+        let paths: Vec<&str> = entries.iter().map(|e| e.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            ["Proj/a.txt", "Proj/sub/b.txt", "Proj/sub/deeper/c.bin"]
+        );
+        assert_eq!(entries[2].size, CHUNK_SIZE as u64 + 7);
+        assert_eq!(files[1], proj.join("sub/b.txt"));
+        validate_offer(&entries, entries.iter().map(|e| e.size).sum()).unwrap();
+
+        // Folder + file → plain files offer, folder paths kept.
+        let (entries, _, kind) = collect(&[proj.clone(), root.join("outside.txt")]).unwrap();
+        assert_eq!(kind, OfferKind::Files);
+        assert_eq!(entries.last().unwrap().path, "outside.txt");
+
+        // A folder with no files at all.
+        assert!(
+            collect(&[proj.join("empty")])
+                .unwrap_err()
+                .contains("no files")
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn peer_kind_is_only_a_hint() {
+        let p = |v: &[&str]| {
+            v.iter()
+                .map(|s| s.split('/').map(String::from).collect())
+                .collect::<Vec<Vec<String>>>()
+        };
+        assert_eq!(
+            checked_kind(OfferKind::Folder, &p(&["A/x", "a/y/z"])),
+            OfferKind::Folder
+        );
+        assert_eq!(
+            checked_kind(OfferKind::Folder, &p(&["A/x", "B/y"])),
+            OfferKind::Files
+        );
+        assert_eq!(
+            checked_kind(OfferKind::Folder, &p(&["A/x", "loose.txt"])),
+            OfferKind::Files
+        );
+        assert_eq!(
+            checked_kind(OfferKind::Folder, &p(&["only.txt"])),
+            OfferKind::Files
+        );
+        assert_eq!(
+            checked_kind(OfferKind::Files, &p(&["A/x"])),
+            OfferKind::Files
+        );
+    }
+
+    #[tokio::test]
+    async fn sends_folder_with_structure() {
+        let (rx, rx_log, tx, tx_log, addr) = paired_pair(Some(true)).await;
+        let root = std::env::temp_dir().join(format!("oper-src-{}", Uuid::new_v4()));
+        let proj = sample_tree(&root);
+        // A folder with the same name already exists on the receiver → "Proj (1)".
+        let dl = rx.download_dir();
+        std::fs::create_dir_all(dl.join("Proj")).unwrap();
+
+        let id = tx
+            .send_files(&rx.local.id, vec![addr], vec![proj.clone()])
+            .await
+            .unwrap();
+        let (ok, reason, _) = done(&tx_log, &id).await;
+        assert!(ok, "{reason:?}");
+        let (ok, _, saved) = done(&rx_log, &id).await;
+        assert!(ok);
+        let out = dl.join("Proj (1)");
+        assert_eq!(saved, [out.to_string_lossy().into_owned()]);
+        assert_eq!(std::fs::read(out.join("a.txt")).unwrap(), b"alpha");
+        assert_eq!(std::fs::read(out.join("sub/b.txt")).unwrap(), b"bravo");
+        assert_eq!(
+            std::fs::read(out.join("sub/deeper/c.bin")).unwrap(),
+            std::fs::read(proj.join("sub/deeper/c.bin")).unwrap()
+        );
+        // Links were not followed, empty folders are not sent.
+        assert!(!out.join("link.txt").exists());
+        assert!(!out.join("loop").exists());
+        assert!(!out.join("empty").exists());
+        let kind = rx_log.lock().unwrap().iter().find_map(|e| match e {
+            NodeEvent::FileOffer { kind, .. } => Some(*kind),
+            _ => None,
+        });
+        assert_eq!(kind, Some(OfferKind::Folder));
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

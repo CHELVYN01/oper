@@ -29,6 +29,12 @@
     if (picked) chat.sendFiles(deviceId, Array.isArray(picked) ? picked : [picked]);
   }
 
+  async function attachFolder() {
+    menu = false;
+    const picked = await openDialog({ multiple: true, directory: true, title: `Send a folder to ${peer.name}` });
+    if (picked) chat.sendFiles(deviceId, Array.isArray(picked) ? picked : [picked]);
+  }
+
   function codeMode() {
     menu = false;
     code = true;
@@ -191,6 +197,12 @@
             ><span class="block font-medium">File</span><span class="label text-muted">Any type, any size</span></span
           >
         </button>
+        <button class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-surface" onclick={attachFolder}>
+          <span class="label grid size-9 place-items-center rounded-lg bg-brand-soft text-brand">Dir</span>
+          <span class="flex-1"
+            ><span class="block font-medium">Folder</span><span class="label text-muted">Keeps its structure</span></span
+          >
+        </button>
         <button class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-surface" onclick={codeMode}>
           <span class="label grid size-9 place-items-center rounded-lg bg-brand-soft text-brand">&lt;/&gt;</span>
           <span class="flex-1"
@@ -240,7 +252,7 @@
       {#if tooLong}
         Too long for one message — send it as a file instead
       {:else}
-        {code ? "Ctrl+Enter to send" : "Enter to send · Shift+Enter for a new line"} · Drop files anywhere
+        {code ? "Ctrl+Enter to send" : "Enter to send · Shift+Enter for a new line"} · Drop files or folders anywhere
       {/if}
     </p>
   </div>
@@ -252,7 +264,7 @@
       <div class="text-center">
         <span class="mx-auto grid size-22 place-items-center rounded-full bg-brand text-4xl text-white">↓</span>
         <p class="mt-8 px-6 font-display text-[clamp(32px,4vw,52px)] leading-tight">Drop to send to {peer.name}</p>
-        <p class="mt-2 text-lg text-muted">Files of any type — no size limit.</p>
+        <p class="mt-2 text-lg text-muted">Files and folders of any type — no size limit.</p>
       </div>
     </div>
   {/if}

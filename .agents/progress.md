@@ -11,7 +11,7 @@
 - [x] Apply the FigCraft "OPER 2026" design to the UI (English text)
 - [x] Linux firewall script
 - [x] Stage 2: cross-OS testing (maintainer, with `docs/testing/cross-os.md`)
-- [ ] **Stage 1b (see PLAN.md §7)** ← next: folders, resume, clipboard, gallery; speed/ETA in progress
+- [ ] **Stage 1b (see PLAN.md §7)** ← next: ~~folders~~ (done), clipboard, resume + speed/ETA, gallery
 
 ## Done
 
@@ -28,6 +28,17 @@
 - [x] First UI: device sidebar + local device info
 
 ## Session log
+
+### 2026-12-12 — send folders (branch `feat/send-folders`)
+- `transfer.rs`: `collect`/`walk` turn picked files + folders into entries (recursive, sorted, links never
+  followed, special files skipped, empty folder refused, `MAX_ENTRIES`/`MAX_DEPTH`), run in `spawn_blocking`.
+  One folder alone → `OfferKind::Folder`.
+- Receiver: `checked_kind` keeps `folder` only if all entries share one top folder; `saved` now lists
+  top-level items (the folder, not every file) so "Show in folder" reveals the folder.
+- `NodeEvent::{FileOffer, TransferOutgoing}` carry `kind`. UI: "+" menu **Folder** (folder picker),
+  folder card (name, file count, "structure kept"), drop texts mention folders.
+- Tests: walk/links/empty (unit), folder end-to-end with name clash, 2 pentests (spoofed kind, no merge).
+
 
 ### 2026-12-12 — repository in English (branch `docs/english`)
 - The maintainer asked for an international project: every doc, comment, log/error message and the

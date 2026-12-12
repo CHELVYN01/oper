@@ -149,7 +149,7 @@
           {notice.text}
         </p>
       {:else}
-        <p class="label mt-[clamp(12px,2.5vh,32px)] text-muted">Drop files on this window anytime</p>
+        <p class="label mt-[clamp(12px,2.5vh,32px)] text-muted">Drop files or folders on this window anytime</p>
       {/if}
       <!-- The swoosh fills the rest of the left column down to the bottom edge; it shrinks on its own and never covers text. -->
       <div class="relative -mb-[clamp(14px,3vh,48px)] min-h-0 flex-1">
