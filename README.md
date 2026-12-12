@@ -1,23 +1,72 @@
+<div align="center">
+
+<img src="design/logo/oper-app-icon.svg" width="120" alt="Oper app icon" />
+
 # OPER
 
-**Send anything, instantly.** Peer-to-peer chat & file transfer between your own devices —
-no server, no account, no shared folders. Works on your LAN and anywhere over Tailscale.
+### Send anything, *instantly.*
 
-> Status: **Phase 1 in progress** (desktop MVP on Fedora). Not ready for daily use yet.
+Peer-to-peer chat & file transfer between your own devices —<br/>
+**no server, no account, no shared folders.** Works on your LAN and anywhere over Tailscale.
+
+[![CI](https://github.com/CHELVYN01/oper/actions/workflows/ci.yml/badge.svg)](https://github.com/CHELVYN01/oper/actions)
+![Platforms](https://img.shields.io/badge/platforms-Linux%20·%20Windows%20·%20macOS%20·%20Android-FF3030)
+![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-tokio-000000?logo=rust&logoColor=white)
+![Svelte](https://img.shields.io/badge/SvelteKit-Tailwind%20v4-FF3E00?logo=svelte&logoColor=white)
+[![License](https://img.shields.io/badge/license-PolyForm%20NC%201.0.0-lightgrey)](LICENSE.md)
+
+[Features](#features) · [Screens](#screens) · [Install](#install) · [Development](#development) · [Security](#security)
+
+<br/>
+
+<img src="docs/screenshots/home.png" alt="Oper home screen: nearby devices, send file and start chat" width="100%" />
+
+</div>
+
+> [!NOTE]
+> **Status: Phase 1 in progress** (desktop MVP on Fedora). Not ready for daily use yet.
+> The screens below are UI mockups from the OPER 2026 design.
 
 ## Features
 
-- Automatic device discovery on the local network (mDNS)
-- Remote devices over Tailscale (IP / MagicDNS)
-- Chat with text, links and code snippets
-- Send **anything, any size** — files, whole folders, photos & videos, clipboard
-- Streaming transfers with resume, progress and BLAKE3 integrity checks
-- Every incoming transfer needs **Accept / Decline**; only paired devices can send
-- One codebase for Linux, Windows, macOS and Android (Tauri 2)
+| | |
+|---|---|
+| 📡 **Finds your devices** | Automatic discovery on the local network (mDNS), plus remote devices over Tailscale (IP / MagicDNS) |
+| 💬 **Chat** | Text, links and code snippets, device to device |
+| 📦 **Send anything, any size** | Files, whole folders, photos & videos, clipboard |
+| ⏯️ **Resumable transfers** | Streaming with resume, progress and BLAKE3 integrity checks |
+| 🔒 **You stay in control** | Every incoming transfer needs **Accept / Decline**; only paired devices can send; TLS 1.3 |
+| 🖥️ **One codebase** | Linux, Windows, macOS and Android (Tauri 2) |
+
+## Screens
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/chat.png" alt="Chat with a device" /></td>
+    <td width="50%"><img src="docs/screenshots/chat-anything.png" alt="Send anything menu" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Chat</b><br/><sub>Talk to any paired device on your LAN or tailnet</sub></td>
+    <td align="center"><b>Send anything</b><br/><sub>File, folder, photo & video, clipboard or code snippet</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/chat-attach.png" alt="Attach from clipboard with resumed transfer" /></td>
+    <td width="50%"><img src="docs/screenshots/chat-drop.png" alt="Drag and drop files onto the window" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Attach & resume</b><br/><sub>Paste from clipboard; transfers resume after Wi-Fi drops</sub></td>
+    <td align="center"><b>Drop anywhere</b><br/><sub>Drag files onto the window to send them</sub></td>
+  </tr>
+</table>
 
 ## Tech
 
-Tauri 2 · Rust (`tokio`, `mdns-sd`) · SvelteKit + Tailwind v4
+| Layer | Stack |
+|---|---|
+| App shell | [Tauri 2](https://tauri.app) |
+| Core | Rust · `tokio` · `mdns-sd` · TLS 1.3 (X25519MLKEM768) · BLAKE3 |
+| UI | SvelteKit · Svelte 5 · Tailwind v4 |
 
 ## Install
 
