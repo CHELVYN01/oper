@@ -191,7 +191,7 @@
       <h2 class="truncate font-display text-[30px] leading-tight uppercase lg:text-[40px]">{peer.name}</h2>
       <p class="label mt-1 flex items-center gap-2 truncate text-muted">
         <span class="size-2 rounded-full {peer.online ? 'bg-ok' : 'bg-line'}"></span>
-        {peer.online ? "Online" : "Offline"} · {osLabel(peer.os)} · {peer.addrs[0] ?? "?"} · {peer.via} · 🔒 Encrypted
+        {peer.online ? "Online" : "Offline"} · {osLabel(peer.os)} · {peer.addrs[0] ?? "?"} · {peer.via}
       </p>
     </div>
     <div class="relative">
