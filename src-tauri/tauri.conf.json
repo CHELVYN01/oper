@@ -37,8 +37,8 @@
       "signingIdentity": "-",
       "minimumSystemVersion": "11.0"
     },
-    "license": "PolyForm-Noncommercial-1.0.0",
-    "licenseFile": "../LICENSE.md",
+    "license": "MIT",
+    "licenseFile": "../LICENSE",
     "copyright": "Copyright (c) 2026 CHELVYN01"
   }
 }

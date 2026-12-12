@@ -41,4 +41,5 @@ Format: date · decision · reason. Don't reopen these without the maintainer's 
 | 2026-12-12 | Logo = "Swoosh" (the FigCraft `Brand/Swoosh` shape) in white on a red #FF3030 square; sources in `design/logo/` | Chosen by the maintainer from 3 concepts; meaning: things being "passed" (*oper*) shoot straight across, three tips = chat/files/folders |
 | 2026-12-12 | App icons generated from `design/logo/oper-app-icon.svg` (macOS-style grid margin) via `npx tauri icon` | One source for Linux/macOS/Windows/Android/iOS |
 | 2026-12-12 | License **PolyForm Noncommercial 1.0.0** (`LICENSE.md`), copyright holder CHELVYN01 | Free for personal use but no commercial use; MIT would allow commercial use. Not an OSI "open source" license |
+| 2026-12-12 | License changed to **MIT** (`LICENSE`), replacing PolyForm Noncommercial | Maintainer wants Oper truly open source, usable by companies too; sole copyright holder, so relicensing is clean |
 | 2026-12-12 | **Everything in the repository is English** (docs, comments, messages, commits, PRs) | Oper is built for an international audience |

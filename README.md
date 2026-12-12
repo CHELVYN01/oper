@@ -14,7 +14,7 @@ Peer-to-peer chat & file transfer between your own devices —<br/>
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-tokio-000000?logo=rust&logoColor=white)
 ![Svelte](https://img.shields.io/badge/SvelteKit-Tailwind%20v4-FF3E00?logo=svelte&logoColor=white)
-[![License](https://img.shields.io/badge/license-PolyForm%20NC%201.0.0-lightgrey)](LICENSE.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [Features](#features) · [Screens](#screens) · [Install](#install) · [Development](#development) · [Security](#security)
 
@@ -133,10 +133,6 @@ Every PR runs CI plus a security pipeline (pentest suite, cargo/npm audit, secre
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE.md) — Copyright (c) 2026 CHELVYN01.
+[MIT](LICENSE) — Copyright (c) 2026 CHELVYN01.
 
-- ✅ Free for **personal use**, study, research, hobby projects, schools and non-profits.
-- ✅ You may read, modify and share the code for those purposes (keep the license and the `Required Notice` line).
-- ❌ **No commercial use**: don't sell Oper, bundle it in a paid product, or use it to run a business.
-
-For commercial use, contact the author.
+Free to use, modify and share — for personal **and** commercial use. Just keep the copyright notice and the license text.
