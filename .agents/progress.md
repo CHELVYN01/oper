@@ -8,8 +8,7 @@
 
 ## Berikutnya
 
-- [ ] **Chat real-time** (sesi di atas koneksi tepercaya) ← berikutnya
-- [ ] Kirim file + kartu Accept/Decline + progress — streaming tanpa batas ukuran
+- [ ] **Kirim file + kartu Accept/Decline + progress** ← berikutnya — streaming tanpa batas ukuran
 - [ ] Verifikasi BLAKE3 per file, Cancel, cek ruang disk
 - [ ] Terapkan desain FigCraft "OPER 2026" ke UI (teks bahasa Inggris)
 - [ ] Tahap 1b (lihat PLAN.md §7): folder, resume, clipboard, kode, galeri, menu "+", overlay drop
@@ -17,6 +16,7 @@
 
 ## Selesai
 
+- [x] Chat real-time: sesi TLS persisten dua arah, mode kode, unread badge, riwayat di memori; perangkat ganda (LAN + manual) tampil sekali
 - [x] Pairing kode 6 digit + TLS 1.3 mutual (aws-lc-rs, X25519MLKEM768), sertifikat dipin, konfirmasi kedua user
 - [x] Listener TCP 53317 + framing `[len][kind][payload]` (maks 4 MiB) + handshake `hello` (proto, timeout 5 dtk, maks 64 koneksi)
 - [x] Tambah perangkat manual (IP, `host:port`, `[v6]:port`, MagicDNS) + cek status online tiap 10 dtk
@@ -27,6 +27,16 @@
 - [x] UI awal: sidebar perangkat + info perangkat lokal
 
 ## Log sesi
+
+### 2026-12-12 — chat real-time (branch `feat/chat`)
+- `Node`: `sessions` (per device_id), `send_chat` (pakai sesi atau sambung ulang), `is_connected`,
+  `start_session`/`run_session` (writer dari antrean mpsc + reader). Server masuk sesi setelah trust cocok.
+- Batas: 64K karakter, 30 pesan/dtk, karakter kontrol dibuang (`clean_chat`), ts pengirim diabaikan.
+- `send_chat` command + event `chat://message`. `dedup_peers`: satu entri per device_id.
+- UI: `stores/chat.svelte.ts` (memori, maks 1000/perangkat), `components/ChatView.svelte`
+  (Enter kirim, Shift+Enter baris baru, mode kode `</>` dengan Ctrl+Enter), badge unread.
+- `fake_peer` = bot echo.
+- Tes: unit 34, pentest 27 (6× tanpa flaky).
 
 ### 2026-12-12 — pairing + TLS (branch `feat/pairing-tls`)
 - `net/identity.rs`: sertifikat ECDSA P-256 self-signed per perangkat (`identity.{crt,key}.der`, kunci 0600),

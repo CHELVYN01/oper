@@ -2,7 +2,9 @@
   import { onMount } from "svelte";
   import AddDevice from "#lib/components/AddDevice.svelte";
   import DeviceList from "#lib/components/DeviceList.svelte";
+  import ChatView from "#lib/components/ChatView.svelte";
   import PairDialog from "#lib/components/PairDialog.svelte";
+  import { chat } from "#lib/stores/chat.svelte.ts";
   import { devices } from "#lib/stores/devices.svelte.ts";
   import { pairing } from "#lib/stores/pairing.svelte.ts";
   import { osIcon } from "#lib/os.ts";
@@ -11,6 +13,7 @@
     const unlisten: (() => void)[] = [];
     devices.init().then((u) => unlisten.push(u));
     pairing.init().then((u) => unlisten.push(u));
+    chat.init().then((u) => unlisten.push(u));
     return () => unlisten.forEach((u) => u());
   });
 
@@ -35,8 +38,12 @@
     <AddDevice />
   </aside>
 
-  <main class="grid flex-1 place-items-center">
-    {#if devices.selected}
+  <main class="grid min-w-0 flex-1 place-items-center">
+    {#if devices.selected?.paired && devices.selected.device_id}
+      {#key devices.selected.device_id}
+        <ChatView peer={devices.selected} />
+      {/key}
+    {:else if devices.selected}
       {@const p = devices.selected}
       <div class="space-y-2 text-center">
         <div class="text-5xl">{osIcon(p.os)}</div>

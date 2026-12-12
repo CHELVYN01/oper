@@ -4,7 +4,7 @@
 //! 1. TCP → **TLS 1.3 mutual** (kedua sisi menunjukkan sertifikat perangkat).
 //! 2. Klien kirim `hello`, server validasi lalu balas `hello`.
 //! 3. Cek daftar tepercaya: `id` + sidik jari sertifikat lawan bicara.
-//!    - cocok → tepercaya (sesi chat/file menyusul; sementara koneksi ditutup);
+//!    - cocok → tepercaya → **sesi**: koneksi tetap terbuka, dua arah (chat, nanti file);
 //!    - `id` dikenal tapi sertifikat beda → tolak (kemungkinan peniru);
 //!    - belum dikenal → hanya `pair_request` yang diterima.
 //! 4. Pairing: kedua layar menampilkan kode 6 digit (dari sidik jari kedua sertifikat,
@@ -24,7 +24,7 @@ use rustls::pki_types::ServerName;
 use serde::Serialize;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Semaphore, oneshot};
+use tokio::sync::{Semaphore, mpsc, oneshot};
 use tokio_rustls::{TlsAcceptor, TlsConnector};
 use uuid::Uuid;
 
@@ -33,10 +33,16 @@ use crate::error::OperError;
 use crate::net::discovery::{MAX_META_CHARS, MAX_NAME_CHARS};
 use crate::net::frame::{Frame, FrameError, read_frame, write_message};
 use crate::net::identity::Identity;
-use crate::net::protocol::{Message, PROTOCOL_VERSION};
+use crate::net::protocol::{ChatFormat, Message, PROTOCOL_VERSION};
 use crate::net::sanitize::clean;
 use crate::net::tls::{self, SERVER_NAME, peer_fingerprint};
 use crate::net::trust::{TrustStatus, TrustStore, Trusted, pairing_code};
+
+/// Panjang maksimum satu pesan chat (karakter). Lebih panjang → kirim sebagai file.
+pub const MAX_CHAT_CHARS: usize = 64 * 1024;
+/// Batas pesan masuk per detik per sesi; lewat batas → sesi diputus (anti-spam).
+pub const MAX_MESSAGES_PER_SEC: u32 = 30;
+const MAX_LANG_CHARS: usize = 32;
 
 #[derive(Debug, Clone)]
 pub struct ListenerConfig {
@@ -104,6 +110,10 @@ pub enum HandshakeError {
     DeclinedByPeer,
     #[error("Unexpected message")]
     Unexpected,
+    #[error("Message is too long. Send it as a file")]
+    TooLong,
+    #[error("Connection closed")]
+    SessionClosed,
     #[error(transparent)]
     Frame(#[from] FrameError),
 }
@@ -126,6 +136,27 @@ pub enum NodeEvent {
     },
     /// Daftar tepercaya berubah.
     TrustChanged,
+    /// Pesan chat masuk dari perangkat tepercaya `peer_id`. `ts` = waktu terima (ms).
+    Chat {
+        peer_id: String,
+        text: String,
+        format: ChatFormat,
+        lang: Option<String>,
+        ts: i64,
+    },
+}
+
+/// Bersihkan chat masuk: buang karakter kontrol kecuali baris baru & tab.
+/// (Bidi dibiarkan: teks RTL sah. UI menampilkan sebagai teks, bukan HTML.)
+pub fn clean_chat(text: &str) -> Option<String> {
+    if text.chars().count() > MAX_CHAT_CHARS {
+        return None;
+    }
+    let t: String = text
+        .chars()
+        .filter(|c| !c.is_control() || *c == '\n' || *c == '\t')
+        .collect();
+    (!t.trim().is_empty()).then_some(t)
 }
 
 type Events = Box<dyn Fn(NodeEvent) + Send + Sync>;
@@ -204,6 +235,8 @@ pub struct Node {
     connector: TlsConnector,
     /// Pairing yang menunggu jawaban user, per id perangkat lain.
     pending: Mutex<HashMap<String, oneshot::Sender<bool>>>,
+    /// Sesi terbuka per id perangkat tepercaya: (token sesi, antrean kirim).
+    sessions: Mutex<HashMap<String, (Uuid, mpsc::Sender<Message>)>>,
     events: Events,
 }
 
@@ -223,6 +256,7 @@ impl Node {
             trust,
             cfg,
             pending: Mutex::new(HashMap::new()),
+            sessions: Mutex::new(HashMap::new()),
             events: Box::new(events),
         }))
     }
@@ -242,6 +276,166 @@ impl Node {
             (self.events)(NodeEvent::TrustChanged);
         }
         removed
+    }
+
+    /// Kirim chat ke perangkat tepercaya `device_id`. Pakai sesi yang ada, atau sambung
+    /// ke salah satu `addrs`. Mengembalikan waktu kirim (ms).
+    pub async fn send_chat(
+        self: &Arc<Self>,
+        device_id: &str,
+        addrs: &[SocketAddr],
+        text: String,
+        format: ChatFormat,
+    ) -> Result<i64, HandshakeError> {
+        if text.chars().count() > MAX_CHAT_CHARS {
+            return Err(HandshakeError::TooLong);
+        }
+        if text.trim().is_empty() {
+            return Err(HandshakeError::Unexpected);
+        }
+        let ts = now_ms();
+        let msg = Message::Chat {
+            text,
+            format,
+            lang: None,
+            ts,
+        };
+        if let Some(tx) = self.session(device_id)
+            && tx.send(msg.clone()).await.is_ok()
+        {
+            return Ok(ts);
+        }
+        // Belum ada sesi / sesi lama putus → sambung baru.
+        let mut last = HandshakeError::Unreachable;
+        for addr in addrs {
+            match self.open_to(*addr, device_id).await {
+                Ok(tx) => {
+                    return tx
+                        .send(msg)
+                        .await
+                        .map(|_| ts)
+                        .map_err(|_| HandshakeError::SessionClosed);
+                }
+                Err(
+                    e @ (HandshakeError::Unreachable
+                    | HandshakeError::Timeout
+                    | HandshakeError::Tls(_)),
+                ) => last = e,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(last)
+    }
+
+    /// Ada sesi terbuka dengan `device_id`?
+    pub fn is_connected(&self, device_id: &str) -> bool {
+        self.session(device_id).is_some_and(|tx| !tx.is_closed())
+    }
+
+    fn session(&self, device_id: &str) -> Option<mpsc::Sender<Message>> {
+        self.lock_sessions()
+            .get(device_id)
+            .map(|(_, tx)| tx.clone())
+    }
+
+    async fn open_to(
+        self: &Arc<Self>,
+        addr: SocketAddr,
+        device_id: &str,
+    ) -> Result<mpsc::Sender<Message>, HandshakeError> {
+        let (tls, v) = self.connect(addr).await?;
+        if v.remote.id != device_id {
+            return Err(HandshakeError::Unexpected);
+        }
+        match v.trust {
+            TrustStatus::Trusted => {}
+            TrustStatus::Mismatch => return Err(HandshakeError::CertificateChanged),
+            TrustStatus::Unknown => return Err(HandshakeError::NotPaired),
+        }
+        let (tx, task) = self.start_session(tls, v.remote);
+        tokio::spawn(task);
+        Ok(tx)
+    }
+
+    /// Daftarkan sesi lalu kembalikan antrean kirim + task yang menjalankannya.
+    fn start_session<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
+        self: &Arc<Self>,
+        stream: S,
+        remote: Remote,
+    ) -> (
+        mpsc::Sender<Message>,
+        impl Future<Output = ()> + Send + 'static,
+    ) {
+        let (tx, rx) = mpsc::channel::<Message>(64);
+        let token = Uuid::new_v4();
+        self.lock_sessions()
+            .insert(remote.id.clone(), (token, tx.clone()));
+        let node = self.clone();
+        let task = async move {
+            if let Err(e) = node.run_session(stream, rx, &remote.id).await
+                && !matches!(e, HandshakeError::Frame(FrameError::Closed))
+            {
+                eprintln!("[oper] sesi dengan {} berakhir: {e}", remote.name);
+            }
+            let mut sessions = node.lock_sessions();
+            if sessions.get(&remote.id).is_some_and(|(t, _)| *t == token) {
+                sessions.remove(&remote.id);
+            }
+        };
+        (tx, task)
+    }
+
+    async fn run_session<S: AsyncRead + AsyncWrite + Unpin>(
+        &self,
+        stream: S,
+        mut outbox: mpsc::Receiver<Message>,
+        peer_id: &str,
+    ) -> Result<(), HandshakeError> {
+        let (mut rd, mut wr) = tokio::io::split(stream);
+        let writer = async {
+            while let Some(m) = outbox.recv().await {
+                write_message(&mut wr, &m).await?;
+            }
+            Ok::<_, HandshakeError>(())
+        };
+        let reader = async {
+            let (mut window, mut count) = (tokio::time::Instant::now(), 0u32);
+            loop {
+                let frame = read_frame(&mut rd).await?;
+                if window.elapsed() >= Duration::from_secs(1) {
+                    (window, count) = (tokio::time::Instant::now(), 0);
+                }
+                count += 1;
+                if count > MAX_MESSAGES_PER_SEC {
+                    return Err::<(), _>(HandshakeError::Busy);
+                }
+                // Pesan lain (file, dst.) menyusul; diabaikan untuk kompatibilitas.
+                if let Frame::Control(Message::Chat {
+                    text, format, lang, ..
+                }) = frame
+                    && let Some(text) = clean_chat(&text)
+                {
+                    (self.events)(NodeEvent::Chat {
+                        peer_id: peer_id.to_string(),
+                        text,
+                        format,
+                        lang: lang.and_then(|l| clean(Some(&l), MAX_LANG_CHARS)),
+                        // Waktu terima lokal: jam pengirim tidak dipercaya.
+                        ts: now_ms(),
+                    });
+                }
+            }
+        };
+        tokio::select! {
+            r = writer => r,
+            r = reader => r,
+        }
+    }
+
+    fn lock_sessions(
+        &self,
+    ) -> std::sync::MutexGuard<'_, HashMap<String, (Uuid, mpsc::Sender<Message>)>> {
+        self.sessions.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// Sambung, TLS, `hello`, lalu tutup. Dipakai cek status perangkat.
@@ -305,7 +499,7 @@ impl Node {
             };
             let node = self.clone();
             tokio::spawn(async move {
-                let _permit = permit;
+                let _permit = permit; // dipegang selama sesi → ikut batas koneksi
                 if let Err(e) = node.handle(stream).await
                     && !matches!(e, HandshakeError::Frame(FrameError::Closed))
                 {
@@ -315,7 +509,7 @@ impl Node {
         }
     }
 
-    async fn handle(&self, tcp: TcpStream) -> Result<(), HandshakeError> {
+    async fn handle(self: &Arc<Self>, tcp: TcpStream) -> Result<(), HandshakeError> {
         let limit = self.cfg.handshake_timeout;
         let (mut tls, v) = within(limit, async {
             let mut tls = self.acceptor.accept(tcp).await.map_err(tls_err)?;
@@ -337,8 +531,11 @@ impl Node {
 
         match v.trust {
             TrustStatus::Mismatch => Err(HandshakeError::CertificateChanged),
-            // Sesi chat/file menyusul; sementara cukup sampai sini.
-            TrustStatus::Trusted => Ok(()),
+            TrustStatus::Trusted => {
+                let (_tx, task) = self.start_session(tls, v.remote);
+                task.await;
+                Ok(())
+            }
             TrustStatus::Unknown => {
                 match within(limit, async { Ok(read_frame(&mut tls).await?) }).await? {
                     Frame::Control(Message::PairRequest) => self.run_pairing(tls, &v, true).await,
@@ -438,6 +635,13 @@ async fn confirm<S: AsyncRead + AsyncWrite + Unpin>(
     Ok(())
 }
 
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
 fn now_secs() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -480,13 +684,16 @@ pub async fn spawn_test_server(node: Arc<Node>) -> SocketAddr {
 mod tests {
     use super::*;
 
-    /// Node yang otomatis menjawab prompt pairing dengan `answer`.
-    fn auto(name: &str, answer: bool) -> Arc<Node> {
+    type Log = Arc<Mutex<Vec<NodeEvent>>>;
+
+    /// Node yang otomatis menjawab prompt pairing dengan `answer` dan mencatat event.
+    fn auto_log(name: &str, answer: bool) -> (Arc<Node>, Log) {
         let slot: Arc<Mutex<Option<std::sync::Weak<Node>>>> = Arc::default();
-        let s2 = slot.clone();
+        let log: Log = Arc::default();
+        let (s2, log2) = (slot.clone(), log.clone());
         let node = test_node(name, ListenerConfig::default(), move |ev| {
-            if let NodeEvent::PairPrompt { peer_id, .. } = ev {
-                let s3 = s2.clone();
+            if let NodeEvent::PairPrompt { peer_id, .. } = &ev {
+                let (s3, peer_id) = (s2.clone(), peer_id.clone());
                 tokio::spawn(async move {
                     let node = s3.lock().unwrap().as_ref().and_then(|w| w.upgrade());
                     if let Some(n) = node {
@@ -494,9 +701,25 @@ mod tests {
                     }
                 });
             }
+            log2.lock().unwrap().push(ev);
         });
         *slot.lock().unwrap() = Some(Arc::downgrade(&node));
-        node
+        (node, log)
+    }
+
+    fn auto(name: &str, answer: bool) -> Arc<Node> {
+        auto_log(name, answer).0
+    }
+
+    fn chats(log: &Log) -> Vec<(String, String)> {
+        log.lock()
+            .unwrap()
+            .iter()
+            .filter_map(|e| match e {
+                NodeEvent::Chat { peer_id, text, .. } => Some((peer_id.clone(), text.clone())),
+                _ => None,
+            })
+            .collect()
     }
 
     #[tokio::test]
@@ -528,6 +751,65 @@ mod tests {
                 .check(&client.local.id, &client.identity.fingerprint),
             TrustStatus::Trusted
         );
+    }
+
+    #[tokio::test]
+    async fn chat_both_directions_after_pairing() {
+        let (server, server_log) = auto_log("Server", true);
+        let addr = spawn_test_server(server.clone()).await;
+        let (client, client_log) = auto_log("Client", true);
+        client.pair(addr).await.unwrap();
+
+        client
+            .send_chat(
+                &server.local.id,
+                &[addr],
+                "halo\u{7}".into(),
+                ChatFormat::Text,
+            )
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        assert_eq!(
+            chats(&server_log),
+            vec![(client.local.id.clone(), "halo".to_string())]
+        );
+        assert!(client.is_connected(&server.local.id));
+        assert!(server.is_connected(&client.local.id));
+
+        // Server membalas lewat sesi yang sama (tanpa alamat).
+        server
+            .send_chat(&client.local.id, &[], "balik".into(), ChatFormat::Code)
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        assert_eq!(
+            chats(&client_log),
+            vec![(server.local.id.clone(), "balik".to_string())]
+        );
+    }
+
+    #[tokio::test]
+    async fn chat_to_unpaired_device_is_refused() {
+        let server = auto("Server", true);
+        let addr = spawn_test_server(server.clone()).await;
+        let client = auto("Client", true);
+        let err = client
+            .send_chat(&server.local.id, &[addr], "hi".into(), ChatFormat::Text)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, HandshakeError::NotPaired), "{err}");
+    }
+
+    #[test]
+    fn chat_cleaning() {
+        assert_eq!(
+            clean_chat("a\u{1b}[2Jb\nc\td").as_deref(),
+            Some("a[2Jb\nc\td")
+        );
+        assert_eq!(clean_chat(" \n "), None);
+        assert!(clean_chat(&"x".repeat(MAX_CHAT_CHARS + 1)).is_none());
+        assert_eq!(clean_chat("مرحبا").as_deref(), Some("مرحبا"));
     }
 
     #[tokio::test]

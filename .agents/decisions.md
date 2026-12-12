@@ -25,4 +25,6 @@ Format: tanggal · keputusan · alasan. Jangan dibuka ulang tanpa persetujuan us
 | 2026-12-12 | TLS: `rustls` + `tokio-rustls` + `rcgen`, backend **aws-lc-rs**, hanya TLS 1.3 | `ring` deprecated di rustls 0.23.48 (tanpa post-quantum); aws-lc-rs memberi X25519MLKEM768 |
 | 2026-12-12 | Sertifikat self-signed per perangkat, kepercayaan = sidik jari yang dipin saat pairing (bukan CA) | Tanpa server pusat; seperti SSH known_hosts tapi dengan kode verifikasi |
 | 2026-12-12 | Pairing = perbandingan kode 6 digit dari kedua sidik jari, **kedua user wajib konfirmasi**; kode tidak dikirim | Melawan MITM saat pairing pertama |
+| 2026-12-12 | Sesi = koneksi TLS persisten per perangkat, dua arah; sambung ulang otomatis saat kirim | Pesan masuk seketika tanpa polling; tidak perlu dua listener |
+| 2026-12-12 | Waktu pesan = waktu terima lokal; chat maks 64K karakter, 30 pesan/dtk | Jam pengirim tidak dipercaya; teks lebih panjang jadi file (Tahap 1b) |
 | 2026-12-12 | Perangkat manual disimpan di `manual_peers.json` (alamat saja) | Tidak perlu ketik ulang; bukan data chat, jadi tidak melanggar "tanpa penyimpanan" |

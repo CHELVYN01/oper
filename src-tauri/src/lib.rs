@@ -10,6 +10,7 @@ use device::DeviceInfo;
 use net::discovery::{Discovery, Peer};
 use net::identity::Identity;
 use net::manual::{self, ManualPeers, Target};
+use net::protocol::ChatFormat;
 use net::session::{self, HandshakeError, ListenerConfig, Node, NodeEvent};
 use net::trust::TrustStore;
 use tauri::{AppHandle, Emitter, Manager};
@@ -18,6 +19,8 @@ use tauri::{AppHandle, Emitter, Manager};
 pub const EVT_DEVICES_UPDATED: &str = "devices://updated";
 /// Event pairing. Payload: `NodeEvent` (`pair_prompt` / `pair_done`).
 pub const EVT_PAIR: &str = "pair://event";
+/// Chat masuk. Payload: `NodeEvent::Chat`.
+pub const EVT_CHAT: &str = "chat://message";
 
 struct AppState {
     node: Arc<Node>,
@@ -26,8 +29,20 @@ struct AppState {
 }
 
 impl AppState {
-    /// Perangkat LAN (urut nama) lalu perangkat manual (urut ditambahkan).
+    /// Perangkat LAN (urut nama) lalu perangkat manual, satu entri per perangkat.
     fn all_peers(&self) -> Vec<Peer> {
+        let mut peers = self.discovery_and_manual();
+        for p in &mut peers {
+            p.paired = p
+                .device_id
+                .as_deref()
+                .is_some_and(|id| self.node.trust.contains(id));
+        }
+        dedup_peers(peers)
+    }
+
+    /// Tanpa dedup (untuk mencari semua alamat).
+    fn discovery_and_manual(&self) -> Vec<Peer> {
         let mut peers = self
             .discovery
             .lock()
@@ -35,14 +50,46 @@ impl AppState {
             .and_then(|d| d.as_ref().map(Discovery::peers))
             .unwrap_or_default();
         peers.extend(self.manual.peers());
-        for p in &mut peers {
-            p.paired = p
-                .device_id
-                .as_deref()
-                .is_some_and(|id| self.node.trust.contains(id));
-        }
         peers
     }
+
+    /// Semua alamat yang dikenal untuk perangkat `device_id` (LAN + manual).
+    async fn addrs_of(&self, device_id: &str) -> Vec<std::net::SocketAddr> {
+        let mut candidates = self.discovery_and_manual();
+        candidates.retain(|p| p.device_id.as_deref() == Some(device_id));
+        let mut out: Vec<std::net::SocketAddr> = Vec::new();
+        for p in candidates {
+            for host in p.addrs.iter().take(8) {
+                if let Ok(it) = tokio::net::lookup_host((host.as_str(), p.port)).await {
+                    for a in it.take(4) {
+                        if !out.contains(&a) {
+                            out.push(a);
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Satu perangkat bisa terlihat lewat LAN dan sebagai perangkat manual. Tampilkan sekali:
+/// pilih yang online; bila sama-sama online, entri yang datang belakangan (manual —
+/// dipilih user dan bisa dihapus).
+fn dedup_peers(peers: Vec<Peer>) -> Vec<Peer> {
+    let mut out: Vec<Peer> = Vec::with_capacity(peers.len());
+    for p in peers {
+        let dup = p
+            .device_id
+            .as_ref()
+            .and_then(|id| out.iter().position(|q| q.device_id.as_ref() == Some(id)));
+        match dup {
+            Some(i) if p.online || !out[i].online => out[i] = p,
+            Some(_) => {}
+            None => out.push(p),
+        }
+    }
+    out
 }
 
 fn emit_devices(app: &AppHandle) {
@@ -162,6 +209,27 @@ async fn pair_device(app: AppHandle, id: String) -> Result<String, String> {
     Err(last.to_string())
 }
 
+/// Kirim chat ke perangkat tepercaya. Mengembalikan waktu kirim (ms).
+#[tauri::command]
+async fn send_chat(
+    app: AppHandle,
+    device_id: String,
+    text: String,
+    code: bool,
+) -> Result<i64, String> {
+    let state = app.state::<AppState>();
+    let node = state.node.clone();
+    let addrs = state.addrs_of(&device_id).await;
+    let format = if code {
+        ChatFormat::Code
+    } else {
+        ChatFormat::Text
+    };
+    node.send_chat(&device_id, &addrs, text, format)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Jawaban user atas prompt pairing (kode cocok → `true`).
 #[tauri::command]
 fn pair_respond(state: tauri::State<'_, AppState>, peer_id: String, accept: bool) -> bool {
@@ -204,6 +272,9 @@ pub fn run() {
                 ListenerConfig::default(),
                 move |ev| match ev {
                     NodeEvent::TrustChanged => emit_devices(&handle),
+                    chat @ NodeEvent::Chat { .. } => {
+                        let _ = handle.emit(EVT_CHAT, chat);
+                    }
                     other => {
                         let _ = handle.emit(EVT_PAIR, other);
                     }
@@ -225,7 +296,8 @@ pub fn run() {
             remove_device,
             pair_device,
             pair_respond,
-            forget_device
+            forget_device,
+            send_chat
         ])
         .build(tauri::generate_context!())
         .expect("gagal membangun Oper")
@@ -239,4 +311,41 @@ pub fn run() {
                 drop(taken);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use net::discovery::Via;
+
+    fn peer(id: &str, dev: &str, via: Via, online: bool) -> Peer {
+        Peer {
+            id: id.into(),
+            name: "B".into(),
+            os: "linux".into(),
+            version: "0".into(),
+            addrs: vec![],
+            port: 1,
+            via,
+            online,
+            device_id: Some(dev.into()),
+            paired: false,
+        }
+    }
+
+    #[test]
+    fn same_device_shown_once() {
+        let lan = peer("d1", "d1", Via::Lan, true);
+        let manual_on = peer("manual:a:1", "d1", Via::Manual, true);
+        let manual_off = peer("manual:a:1", "d1", Via::Manual, false);
+        let other = peer("d2", "d2", Via::Lan, true);
+
+        let out = dedup_peers(vec![lan.clone(), other, manual_on]);
+        let ids: Vec<_> = out.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["manual:a:1", "d2"]);
+
+        let out = dedup_peers(vec![lan, manual_off]);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].id, "d1");
+    }
 }
