@@ -19,6 +19,21 @@ no server, no account, no shared folders. Works on your LAN and anywhere over Ta
 
 Tauri 2 · Rust (`tokio`, `mdns-sd`) · SvelteKit + Tailwind v4
 
+## Install
+
+Installers are built by GitHub Actions (**Actions → Build apps → Run workflow**, or any `v*` tag).
+Download them from the run's **Artifacts**: `oper-macos` (.dmg), `oper-windows` (.exe/.msi), `oper-linux` (.rpm/.deb/.AppImage).
+
+### macOS
+
+The app is not notarized by Apple (no paid developer account), so macOS blocks it the first time:
+
+1. Open the `.dmg` and drag **Oper** into **Applications**.
+2. In Terminal, run once: `xattr -dr com.apple.quarantine /Applications/Oper.app`
+   (or: try to open it, then **System Settings → Privacy & Security → Open Anyway**).
+3. On first launch allow **Local Network** access, and allow incoming connections if the firewall asks.
+   Without Local Network access other devices can't see this Mac.
+
 ## Development
 
 ```bash
