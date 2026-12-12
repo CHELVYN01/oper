@@ -26,8 +26,14 @@ impl DeviceInfo {
             hostname::get()
                 .ok()
                 .and_then(|h| h.into_string().ok())
-                .unwrap_or_else(|| "Perangkat".into())
+                .map(|h| friendly_name(&h))
+                .unwrap_or_default()
         });
+        let name = if name.trim().is_empty() {
+            "Device".to_string()
+        } else {
+            name
+        };
         let port = std::env::var("OPER_PORT")
             .ok()
             .and_then(|p| p.parse().ok())
@@ -40,6 +46,16 @@ impl DeviceInfo {
             port,
         }
     }
+}
+
+/// Nama host → nama tampilan yang ramah: buang domain (`CJs-MacBook-Air.local` → `CJs-MacBook-Air`,
+/// `laptop.lan` → `laptop`). Alamat IP dibiarkan utuh.
+pub fn friendly_name(host: &str) -> String {
+    let host = host.trim().trim_end_matches('.');
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return host.to_string();
+    }
+    host.split('.').next().unwrap_or(host).to_string()
 }
 
 /// Baca ID perangkat dari `data_dir/device_id`, atau buat baru bila belum ada.
@@ -60,6 +76,16 @@ pub fn load_or_create_id(data_dir: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn friendly_names() {
+        assert_eq!(friendly_name("CJs-MacBook-Air.local"), "CJs-MacBook-Air");
+        assert_eq!(friendly_name("fedora"), "fedora");
+        assert_eq!(friendly_name("DESKTOP-7F3K2QA"), "DESKTOP-7F3K2QA");
+        assert_eq!(friendly_name("laptop.lan."), "laptop");
+        assert_eq!(friendly_name("192.168.1.5"), "192.168.1.5");
+        assert_eq!(friendly_name(""), "");
+    }
 
     #[test]
     fn device_id_is_stable() {

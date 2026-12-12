@@ -36,3 +36,5 @@ Format: tanggal · keputusan · alasan. Jangan dibuka ulang tanpa persetujuan us
 | 2026-12-12 | UI hanya menampilkan fitur yang sudah ada (menu "+" = File & Code snippet; tanpa Pause) | Tombol palsu membingungkan; item lain muncul saat Tahap 1b selesai |
 | 2026-12-12 | Installer dibuat di GitHub Actions (`build.yml`, macOS universal/Windows/Linux), tanpa notarisasi | Tidak perlu Mac/Windows untuk build; notarisasi butuh akun Apple berbayar |
 | 2026-12-12 | macOS: ad-hoc signing (`signingIdentity: "-"`) + `Info.plist` dengan `NSLocalNetworkUsageDescription` & `NSBonjourServices` | Apple Silicon wajib bertanda tangan; macOS 15+ memblokir LAN/mDNS tanpa izin Local Network |
+| 2026-12-12 | Discovery tetap mDNS di LAN, tanpa mode Hidden/kode perangkat/Tailscale wajib | Oper untuk orang awam: buka app → langsung ketemu. Keamanan dari pairing + TLS, bukan dari menyembunyikan IP |
+| 2026-12-12 | Nama perangkat = hostname tanpa domain (`.local`, `.lan`), cadangan "Device" | Nama macOS jadi rapi; tanpa teks bahasa Indonesia di UI |
