@@ -6,7 +6,8 @@
 //! Juga menjalankan listener Oper sungguhan (TLS) di port 53399:
 //! - tambah manual `127.0.0.1:53399` → tampil online dengan nama perangkat palsu ini;
 //! - tekan **Pair** di app → kode tercetak di sini dan **disetujui otomatis**
-//!   (hanya untuk uji; app asli selalu menunggu user).
+//!   (hanya untuk uji; app asli selalu menunggu user);
+//! - kirim chat setelah paired → dicetak di sini dan dibalas `echo: …`.
 
 use std::sync::{Arc, Mutex, Weak};
 
@@ -78,6 +79,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
             }
             NodeEvent::TrustChanged => {}
+            // Bot echo: balas setiap chat lewat sesi yang sama.
+            NodeEvent::Chat {
+                peer_id,
+                text,
+                format,
+                ..
+            } => {
+                println!(">> Chat: {text}");
+                if let Some(n) = me2.lock().ok().and_then(|w| w.upgrade()) {
+                    tokio::spawn(async move {
+                        let reply = format!("echo: {text}");
+                        if let Err(e) = n.send_chat(&peer_id, &[], reply, format).await {
+                            println!(">> Gagal membalas: {e}");
+                        }
+                    });
+                }
+            }
         },
     )?;
     *me.lock().map_err(|_| "lock")? = Arc::downgrade(&node);

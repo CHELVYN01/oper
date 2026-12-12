@@ -35,3 +35,26 @@ export type PairEvent =
 /** Event Tauri (lihat konstanta EVT_* di src-tauri/src/lib.rs). */
 export const EVT_DEVICES_UPDATED = "devices://updated";
 export const EVT_PAIR = "pair://event";
+export const EVT_CHAT = "chat://message";
+
+/** `net::session::NodeEvent::Chat` */
+export type ChatEvent = {
+  type: "chat";
+  peer_id: string;
+  text: string;
+  format: "text" | "code";
+  lang: string | null;
+  /** waktu terima lokal (ms) */
+  ts: number;
+};
+
+/** Satu pesan di UI. Hanya di memori — hilang saat app ditutup. */
+export type ChatMessage = {
+  key: number;
+  text: string;
+  format: "text" | "code";
+  incoming: boolean;
+  ts: number;
+  status: "sending" | "sent" | "failed";
+  error?: string;
+};

@@ -69,3 +69,10 @@
   `forget_device(deviceId)`. Event `pair://event`: `pair_prompt {peer_id,name,code,incoming}`, `pair_done {peer_id,ok,reason}`.
 - `Peer.paired` dihitung di `AppState::all_peers()` dari `trust.contains(device_id)`.
 - UI: `stores/pairing.svelte.ts`, `components/PairDialog.svelte`.
+
+## Chat
+
+- Command `send_chat(deviceId, text, code) -> ts`. Event `chat://message` = `NodeEvent::Chat`.
+- `AppState::addrs_of(device_id)` mengumpulkan alamat dari semua entri (LAN + manual) perangkat itu.
+- `dedup_peers`: perangkat yang sama (device_id) tampil sekali, utamakan yang online, lalu entri manual.
+- UI: chat terbuka bila perangkat terpilih `paired`. Riwayat per device_id, hanya di memori.

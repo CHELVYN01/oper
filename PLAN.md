@@ -131,7 +131,7 @@ yang dibundel (mis. Jost) agar sama di Windows/Android.
 - [x] Tambah perangkat manual (IP / nama MagicDNS Tailscale)
 - [x] Listener TCP + framing berbatas + handshake `hello` (anti-slowloris, anti-flood)
 - [x] Pairing kode 6 digit + koneksi TLS 1.3 (sertifikat per perangkat, konfirmasi dua sisi)
-- [ ] Chat real-time
+- [x] Chat real-time (sesi TLS tetap terbuka, dua arah, mode kode, hanya di memori)
 - [ ] Kirim file (drag-drop + tombol +) dengan kartu Accept/Decline
 - [ ] Streaming per chunk ke `.part` — **tanpa batas ukuran**, banyak file sekaligus
 - [ ] Progress bar + kecepatan + sisa waktu, Cancel, verifikasi BLAKE3 per file

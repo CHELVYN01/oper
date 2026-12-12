@@ -60,7 +60,7 @@ Sumber kebenaran kode: `src-tauri/src/net/protocol.rs`. **Update keduanya bersam
    `id` bukan milik sendiri. `name`/`os`/`version` dibersihkan.
 3. Server balas `hello`; klien memvalidasi dengan aturan yang sama.
 4. Kedua sisi cek `trusted_peers.json` dengan `(id, sidik jari lawan)`:
-   - cocok → **tepercaya** (sesi chat/file menyusul; sementara koneksi ditutup);
+   - cocok → **tepercaya** → **sesi** (lihat bawah);
    - `id` dikenal, sidik jari beda → **tolak** (peniru / identitas berubah → "Forget" lalu pairing ulang);
    - belum dikenal → server hanya menerima `pair_request` (maks 5 dtk), selain itu tutup.
 
@@ -78,3 +78,13 @@ Server membatasi **64 koneksi bersamaan**; kelebihan langsung ditutup.
 5. Batas: 60 dtk untuk menjawab; hanya **satu prompt pairing masuk** sekaligus — permintaan lain
    langsung dibalas `pair_confirm {ok:false}`.
 `version` = versi app, hanya informasi; kompatibilitas ditentukan `proto`.
+
+## Sesi (perangkat tepercaya)
+
+- Koneksi TLS tetap terbuka; **kedua arah** boleh mengirim. Satu sesi per perangkat (yang terbaru dipakai).
+- Pengirim memakai sesi yang ada; bila belum ada / putus → sambung ulang ke alamat yang dikenal.
+- `chat`: `text` maks **65 536 karakter** (lebih panjang → kirim sebagai file, Tahap 1b), harus ada isi.
+  Penerima membuang karakter kontrol kecuali `\n`/`\t`; bidi dibiarkan (teks RTL sah; UI merender teks, bukan HTML).
+  `ts` dari pengirim **diabaikan** — UI memakai waktu terima lokal. `lang` dibersihkan, maks 32 karakter.
+- Maks **30 pesan/detik** per sesi; lewat batas → sesi diputus.
+- Frame data & pesan yang belum dikenal di dalam sesi diabaikan (kompatibilitas ke depan).

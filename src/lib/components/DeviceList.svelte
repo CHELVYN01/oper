@@ -1,6 +1,7 @@
 <script lang="ts">
   import { devices } from "#lib/stores/devices.svelte.ts";
   import { osIcon } from "#lib/os.ts";
+  import { chat } from "#lib/stores/chat.svelte.ts";
 </script>
 
 {#if devices.peers.length === 0}
@@ -28,6 +29,11 @@
               {peer.paired ? "🔒 paired · " : ""}{peer.addrs[0] ?? "?"}{peer.via !== "lan" ? ` · ${peer.via}` : ""}
             </span>
           </span>
+          {#if peer.device_id && chat.unread[peer.device_id]}
+            <span class="rounded-full bg-emerald-600 px-1.5 text-[10px] font-semibold text-white"
+              >{chat.unread[peer.device_id]}</span
+            >
+          {/if}
           <span
             class="size-2 rounded-full {peer.online ? 'bg-emerald-500' : 'bg-zinc-600'}"
             title={peer.online ? "online" : "offline"}
