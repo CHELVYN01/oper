@@ -122,8 +122,7 @@
     class="grid min-h-0 flex-1 grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-6 px-6 py-[clamp(14px,3vh,48px)] md:gap-10 md:px-12 wide:grid-cols-[minmax(0,1fr)_minmax(0,656px)] wide:gap-12"
   >
     <section class="flex min-h-0 flex-col">
-      <p class="label text-brand">[01] Peer-to-peer · chat &amp; files</p>
-      <h1 class="mt-3 font-display text-[clamp(34px,min(6.4vw,9.5vh),96px)] leading-[0.95] font-light tracking-tight">
+      <h1 class="font-display text-[clamp(34px,min(6.4vw,9.5vh),96px)] leading-[0.95] font-light tracking-tight">
         Send anything,<br /><span class="text-brand">instantly.</span>
       </h1>
       <p
