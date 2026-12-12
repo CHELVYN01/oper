@@ -35,6 +35,8 @@
 - `ChatView`: header besar + Info/Forget, bubble merah/abu, kartu kode hitam + Copy, menu "+" (File, Code snippet),
   overlay drop pink. `TransferCard`: tile ekstensi, kartu tawaran ber-border hitam. `PairDialog` versi terang.
 - Drop file di Home → disimpan, lalu klik perangkat paired untuk mengirim.
+- Responsif 720 px → layar lebar: Home dua kolom mulai 1180 px (breakpoint `wide`), di bawahnya bertumpuk;
+  sidebar chat 240 px di bawah `lg`. Dicek screenshot 720×480, 1000×680, 1180×760, 1440×1024.
 - Command baru `local_ip` (IP LAN untuk status; UDP connect tanpa kirim paket).
 - Diverifikasi dengan screenshot Firefox headless + mock Tauri (Home, Chat, menu, drop, pairing).
   Belum diklik langsung di app asli.

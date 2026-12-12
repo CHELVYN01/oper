@@ -33,10 +33,10 @@
 </script>
 
 {#if variant === "bar"}
-  <form class="rounded-[20px] border border-line px-6 py-4" onsubmit={submit}>
-    <div class="flex items-center gap-5">
+  <form class="rounded-[20px] border border-line bg-white px-5 py-4 md:px-6" onsubmit={submit}>
+    <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
       <span class="text-2xl leading-none font-light">+</span>
-      <label class="min-w-0 flex-1">
+      <label class="min-w-[220px] flex-1">
         <span class="block font-medium">Add a remote device</span>
         <input
           class="label mt-1 w-full bg-transparent text-ink outline-none placeholder:text-muted"
@@ -49,7 +49,7 @@
       </label>
       <button
         type="submit"
-        class="rounded-full border border-ink px-8 py-2.5 font-medium transition hover:bg-ink hover:text-white disabled:opacity-40"
+        class="rounded-full border border-ink px-8 py-2.5 font-medium whitespace-nowrap transition hover:bg-ink hover:text-white disabled:opacity-40"
         disabled={busy || !input.trim()}>{busy ? "Checking…" : "Connect"}</button
       >
     </div>

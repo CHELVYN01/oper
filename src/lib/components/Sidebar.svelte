@@ -8,15 +8,15 @@
   const offline = $derived(devices.peers.filter((p) => !p.online));
 </script>
 
-<aside class="flex w-[320px] shrink-0 flex-col border-r border-line bg-surface px-6 pt-7 pb-6">
+<aside class="flex w-60 shrink-0 flex-col border-r border-line bg-surface px-4 pt-6 pb-5 lg:w-[320px] lg:px-6 lg:pt-7 lg:pb-6">
   <button class="text-left" onclick={() => (devices.selectedId = null)} title="Home">
-    <span class="font-display text-[32px] leading-none">OPER</span>
+    <span class="font-display text-[28px] leading-none lg:text-[32px]">OPER</span>
   </button>
   <p class="label mt-3 truncate text-muted">
     {devices.me ? `${devices.me.name} · ${osLabel(devices.me.os)}` : "…"}
   </p>
 
-  <p class="label mt-10 mb-3 text-muted">Devices — {String(online.length).padStart(2, "0")}</p>
+  <p class="label mt-8 mb-3 lg:mt-10 text-muted">Devices — {String(online.length).padStart(2, "0")}</p>
   <div class="-mx-1 flex-1 space-y-2 overflow-y-auto px-1">
     {#if online.length === 0}
       <p class="py-2 text-sm text-muted">Looking for devices on your network…</p>
@@ -25,12 +25,12 @@
       {@const active = devices.selectedId === peer.id}
       {@const unread = peer.device_id ? (chat.unread[peer.device_id] ?? 0) : 0}
       <button
-        class="flex w-full items-center gap-3 rounded-[14px] px-5 py-3.5 text-left transition
+        class="flex w-full items-center gap-3 rounded-[14px] px-4 py-3 text-left transition lg:px-5 lg:py-3.5
           {active ? 'bg-brand text-white' : 'border border-line bg-white hover:border-ink'}"
         onclick={() => (devices.selectedId = peer.id)}
       >
         <span class="min-w-0 flex-1">
-          <span class="block truncate font-display text-[21px] leading-tight uppercase">{peer.name}</span>
+          <span class="block truncate font-display text-[19px] leading-tight uppercase lg:text-[21px]">{peer.name}</span>
           <span class="label mt-1 block truncate {active ? 'text-white/85' : 'text-muted'}">
             {osLabel(peer.os)} · {peer.via}{peer.paired ? " · paired" : ""}
           </span>

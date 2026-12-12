@@ -8,7 +8,7 @@
     <div class="w-full max-w-md rounded-[24px] bg-white p-8 text-center shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="pair-title">
       <p class="label text-brand">{p.incoming ? "Pairing request" : "Pairing"}</p>
       <h2 id="pair-title" class="mt-3 font-display text-[32px] leading-tight uppercase">{p.name}</h2>
-      <p class="mt-6 font-display text-[64px] leading-none tracking-[0.12em]">
+      <p class="mt-6 font-display text-[clamp(48px,8vw,64px)] leading-none tracking-[0.12em]">
         {p.code.slice(0, 3)}<span class="text-brand">·</span>{p.code.slice(3)}
       </p>
       <p class="mt-6 text-muted">

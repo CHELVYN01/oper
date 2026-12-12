@@ -10,6 +10,7 @@
   --color-line: #e6e3de;
   --color-muted: #6f6c68;
   --color-ok: #16a34a;
+  --breakpoint-wide: 1180px; /* Home dua kolom */
   --font-display: "Jost", "URW Gothic", system-ui, sans-serif;
   --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
