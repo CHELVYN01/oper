@@ -39,6 +39,8 @@ jobs:
         with:
           workspaces: src-tauri
 
+      - name: Scripts — shellcheck
+        run: shellcheck scripts/*.sh
       - name: Frontend — install
         run: npm ci
       - name: Frontend — type check

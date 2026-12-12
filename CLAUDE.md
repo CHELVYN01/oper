@@ -3,6 +3,7 @@
 ## Khusus Claude Code
 
 - User OS: Fedora (pakai `dnf`, `firewalld`). Firewall perlu port 53317/tcp + service mdns.
+  Cek: `scripts/firewall-linux.sh` (tanpa argumen = hanya cek). Jangan jalankan `--apply` tanpa izin user.
 - Uji discovery di satu mesin: jalankan app, lalu `cd src-tauri && cargo run --example fake_peer -- "Nama"`.
   Uji tambah manual: masukkan `127.0.0.1:53399` (fake_peer menjalankan listener Oper di port itu → online + nama asli).
   Peer palsu muncul di sidebar; tekan Enter untuk pamit. Saat pipe stdin, jangan dari `/dev/null` (langsung keluar).
