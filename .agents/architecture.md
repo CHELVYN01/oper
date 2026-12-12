@@ -23,7 +23,10 @@
 | Discovery | `src-tauri/src/net/discovery.rs` | mDNS advertise/browse; peer manual |
 | Protokol | `src-tauri/src/net/protocol.rs` | Enum `Message` (serde, tag `type`) |
 | Frame | `src-tauri/src/net/frame.rs` | `[len][kind][payload]`, maks 4 MiB |
-| Sesi | `src-tauri/src/net/session.rs` | Listener 53317, handshake `hello`, batas koneksi & waktu |
+| Sesi | `src-tauri/src/net/session.rs` | `Node`: listener TLS 53317, handshake `hello`, cek trust, pairing |
+| Identitas | `src-tauri/src/net/identity.rs` | Sertifikat perangkat + sidik jari |
+| TLS | `src-tauri/src/net/tls.rs` | Config rustls (TLS 1.3 mutual) |
+| Trust | `src-tauri/src/net/trust.rs` | `trusted_peers.json` + kode pairing |
 | Sanitasi | `src-tauri/src/net/sanitize.rs` | Bersihkan teks dari jaringan |
 | Transfer | `src-tauri/src/net/` (menyusul) | Stream file per chunk (tanpa batas), resume, checksum |
 
@@ -58,3 +61,11 @@
 2. B memunculkan popup → user Terima/Tolak → `file_accept` / `file_reject`
 3. A stream data biner → B tulis langsung ke `~/Downloads` (file `.part` dulu)
 4. A → B: `file_done` + hash BLAKE3 → B verifikasi → rename `.part` → selesai
+
+## Pairing & kepercayaan
+
+- File di `app_data_dir`: `identity.crt.der`, `identity.key.der` (0600), `trusted_peers.json`.
+- Command: `pair_device(id)` (async, selesai setelah kedua pihak menjawab), `pair_respond(peerId, accept)`,
+  `forget_device(deviceId)`. Event `pair://event`: `pair_prompt {peer_id,name,code,incoming}`, `pair_done {peer_id,ok,reason}`.
+- `Peer.paired` dihitung di `AppState::all_peers()` dari `trust.contains(device_id)`.
+- UI: `stores/pairing.svelte.ts`, `components/PairDialog.svelte`.

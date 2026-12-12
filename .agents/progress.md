@@ -8,8 +8,7 @@
 
 ## Berikutnya
 
-- [ ] **Pairing kode 6 digit + TLS** ← berikutnya
-- [ ] Chat real-time
+- [ ] **Chat real-time** (sesi di atas koneksi tepercaya) ← berikutnya
 - [ ] Kirim file + kartu Accept/Decline + progress — streaming tanpa batas ukuran
 - [ ] Verifikasi BLAKE3 per file, Cancel, cek ruang disk
 - [ ] Terapkan desain FigCraft "OPER 2026" ke UI (teks bahasa Inggris)
@@ -18,6 +17,7 @@
 
 ## Selesai
 
+- [x] Pairing kode 6 digit + TLS 1.3 mutual (aws-lc-rs, X25519MLKEM768), sertifikat dipin, konfirmasi kedua user
 - [x] Listener TCP 53317 + framing `[len][kind][payload]` (maks 4 MiB) + handshake `hello` (proto, timeout 5 dtk, maks 64 koneksi)
 - [x] Tambah perangkat manual (IP, `host:port`, `[v6]:port`, MagicDNS) + cek status online tiap 10 dtk
 - [x] Discovery mDNS: advertise + browse `_oper._tcp.local.`, event `devices://updated`, sidebar perangkat
@@ -27,6 +27,19 @@
 - [x] UI awal: sidebar perangkat + info perangkat lokal
 
 ## Log sesi
+
+### 2026-12-12 — pairing + TLS (branch `feat/pairing-tls`)
+- `net/identity.rs`: sertifikat ECDSA P-256 self-signed per perangkat (`identity.{crt,key}.der`, kunci 0600),
+  sidik jari SHA-256; file rusak → dibuat ulang.
+- `net/tls.rs`: hanya TLS 1.3, sertifikat wajib kedua sisi; verifier memeriksa tanda tangan, kepercayaan di `trust`.
+- `net/trust.rs`: `trusted_peers.json` (id, nama, sidik jari), `pairing_code()` dari kedua sidik jari.
+- `net/session.rs`: `Node` (identitas + trust + pairing yang menunggu user), `probe`, `pair`, `serve`, `respond`, `forget`.
+- `pair_request` tanpa field `code` (kode tidak pernah lewat jaringan).
+- `Peer` + `device_id`, `paired`. Command `pair_device`, `pair_respond`, `forget_device`; event `pair://event`.
+- UI: tombol **Pair**, dialog kode 6 digit (Codes match / Cancel), 🔒 paired, "Forget this device".
+- `fake_peer`: node TLS sungguhan, prompt pairing disetujui otomatis (kode dicetak di terminal).
+- `blake3` dihapus sementara (belum dipakai); dipasang lagi saat transfer file.
+- Pentest 19 → 23 tes (10× tanpa flaky). Uji ke app asli dengan openssl: TLS 1.3 + X25519MLKEM768, TLS 1.2 & tanpa sertifikat ditolak.
 
 ### 2026-12-12 — listener + handshake `hello` (branch `feat/listener-hello`, di atas #6)
 - `net/frame.rs`: framing biner, panjang dicek sebelum alokasi, `kind` divalidasi.

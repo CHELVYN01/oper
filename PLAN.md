@@ -56,7 +56,7 @@ Perangkat A                                 Perangkat B
 | Tipe pesan | Isi | Keterangan |
 |---|---|---|
 | `hello` | id, nama perangkat, OS, versi | Saat terhubung |
-| `pair_request` / `pair_confirm` | kode 6 digit | Sekali per perangkat baru |
+| `pair_request` / `pair_confirm` | — / `ok` (kode 6 digit dihitung sendiri, tidak dikirim) | Sekali per perangkat baru |
 | `chat` | teks, `format` (`text` / `code` + bahasa), timestamp | Teks, link, potongan kode |
 | `file_offer` | id transfer, `kind`, daftar entri (path relatif, ukuran), total | File / folder / media / clipboard → kartu Accept/Decline |
 | `file_accept` | id transfer, `resume_from` per file (offset) | Penerima memberi tahu bagian yang sudah ada |
@@ -130,7 +130,7 @@ yang dibundel (mis. Jost) agar sama di Windows/Android.
 - [x] Discovery mDNS di LAN, daftar perangkat online
 - [x] Tambah perangkat manual (IP / nama MagicDNS Tailscale)
 - [x] Listener TCP + framing berbatas + handshake `hello` (anti-slowloris, anti-flood)
-- [ ] Pairing kode 6 digit + koneksi TLS
+- [x] Pairing kode 6 digit + koneksi TLS 1.3 (sertifikat per perangkat, konfirmasi dua sisi)
 - [ ] Chat real-time
 - [ ] Kirim file (drag-drop + tombol +) dengan kartu Accept/Decline
 - [ ] Streaming per chunk ke `.part` — **tanpa batas ukuran**, banyak file sekaligus
