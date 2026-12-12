@@ -2,7 +2,7 @@
 
 Sumber kebenaran kode: `src-tauri/src/net/protocol.rs`. **Update keduanya bersamaan.**
 
-- Transport: TCP (port default **53317**), dibungkus TLS setelah pairing.
+- Transport: TCP (port default **53317**), **selalu TLS 1.3 mutual** (kedua sisi punya sertifikat perangkat).
 - Framing (`net/frame.rs`): `[u32 BE len][u8 kind][payload]`, `len` = 1 + panjang payload.
   `kind 0` = JSON `Message`, `kind 1` = data biner (isi file setelah `file_chunk`).
   Payload maks **4 MiB** (`MAX_FRAME_LEN`); panjang dicek sebelum alokasi.
@@ -13,8 +13,8 @@ Sumber kebenaran kode: `src-tauri/src/net/protocol.rs`. **Update keduanya bersam
 | `type` | Field | Arah | Keterangan |
 |---|---|---|---|
 | `hello` | `proto`, `id`, `name`, `os`, `version` | dua arah | Wajib jadi pesan pertama |
-| `pair_request` | `code` | A → B | Kode 6 digit tampil di kedua layar |
-| `pair_confirm` | `ok` | B → A | Hasil pairing |
+| `pair_request` | — | A → B | Minta pairing. Kode **tidak** dikirim |
+| `pair_confirm` | `ok` | dua arah | Jawaban user masing-masing sisi |
 | `chat` | `text`, `format`, `lang?`, `ts` | dua arah | `format`: `text` \| `code`; `ts` = epoch ms |
 | `file_offer` | `transfer`, `kind`, `entries[{path,size}]`, `total` | pengirim → penerima | Memicu kartu Accept/Decline |
 | `file_accept` | `transfer`, `resume_from[]` | penerima → pengirim | Offset per entri (0 = baru) |
@@ -52,11 +52,29 @@ Sumber kebenaran kode: `src-tauri/src/net/protocol.rs`. **Update keduanya bersam
 
 ## Handshake (`net/session.rs`)
 
-1. Klien sambung → kirim `hello`.
-2. Server menunggu maks **5 dtk**. Pesan pertama harus `hello`, `proto` sama, `id` bukan milik sendiri.
-   `name`/`os`/`version` dibersihkan (karakter kontrol & bidi dibuang, panjang dibatasi).
+0. TCP → **TLS 1.3** (aws-lc-rs, pertukaran kunci X25519MLKEM768). Kedua sisi wajib menunjukkan
+   sertifikat perangkat (self-signed, `identity.crt.der`). Tanda tangan handshake diverifikasi;
+   tidak ada CA — kepercayaan lewat sidik jari (SHA-256 sertifikat).
+1. Klien kirim `hello`.
+2. Server menunggu maks **5 dtk** (TLS + `hello`). Pesan pertama harus `hello`, `proto` sama,
+   `id` bukan milik sendiri. `name`/`os`/`version` dibersihkan.
 3. Server balas `hello`; klien memvalidasi dengan aturan yang sama.
-4. Belum ada pairing/TLS → koneksi ditutup setelah handshake (sesi menyusul).
+4. Kedua sisi cek `trusted_peers.json` dengan `(id, sidik jari lawan)`:
+   - cocok → **tepercaya** (sesi chat/file menyusul; sementara koneksi ditutup);
+   - `id` dikenal, sidik jari beda → **tolak** (peniru / identitas berubah → "Forget" lalu pairing ulang);
+   - belum dikenal → server hanya menerima `pair_request` (maks 5 dtk), selain itu tutup.
 
 Server membatasi **64 koneksi bersamaan**; kelebihan langsung ditutup.
+
+## Pairing
+
+1. A kirim `pair_request`. Kedua sisi menghitung sendiri kode 6 digit:
+   `SHA-256("oper-pairing-v1\0" ‖ fp_kecil ‖ "\0" ‖ fp_besar)[0..4] mod 1_000_000`,
+   fp = sidik jari sertifikat yang **terlihat di sesi TLS ini**. Penyusup di tengah (MITM) punya
+   sertifikat sendiri → kode di kedua layar berbeda.
+2. Kedua layar menampilkan kode + nama. User membandingkan, lalu **Codes match** / **Cancel**.
+3. Masing-masing sisi kirim `pair_confirm {ok}` sesuai jawaban user lokalnya.
+4. Hanya bila **jawaban sendiri dan lawan sama-sama `ok`**, sisi itu menyimpan `(id, nama, sidik jari)`.
+5. Batas: 60 dtk untuk menjawab; hanya **satu prompt pairing masuk** sekaligus — permintaan lain
+   langsung dibalas `pair_confirm {ok:false}`.
 `version` = versi app, hanya informasi; kompatibilitas ditentukan `proto`.

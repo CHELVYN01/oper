@@ -21,9 +21,8 @@ pub enum Message {
         os: String,
         version: String,
     },
-    PairRequest {
-        code: String,
-    },
+    /// Minta pairing. Kode TIDAK dikirim: masing-masing sisi menghitungnya sendiri.
+    PairRequest,
     PairConfirm {
         ok: bool,
     },

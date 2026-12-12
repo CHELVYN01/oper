@@ -45,6 +45,10 @@ pub struct Peer {
     /// Untuk `lan`: selalu `true` (masih mengumumkan diri).
     /// Untuk manual: port Oper bisa dijangkau saat terakhir dicek.
     pub online: bool,
+    /// UUID perangkat (dari mDNS atau `hello`). `None` = belum pernah tersambung.
+    pub device_id: Option<String>,
+    /// Sudah dipairing (sertifikatnya tersimpan sebagai tepercaya).
+    pub paired: bool,
 }
 
 impl Peer {
@@ -76,6 +80,8 @@ impl Peer {
             port: info.get_port(),
             via: Via::Lan,
             online: true,
+            device_id: Some(id.clone()),
+            paired: false,
             id,
         })
     }

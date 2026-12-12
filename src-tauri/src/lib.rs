@@ -8,15 +8,19 @@ use std::sync::{Arc, Mutex};
 
 use device::DeviceInfo;
 use net::discovery::{Discovery, Peer};
+use net::identity::Identity;
 use net::manual::{self, ManualPeers, Target};
-use net::session::{self, ListenerConfig};
+use net::session::{self, HandshakeError, ListenerConfig, Node, NodeEvent};
+use net::trust::TrustStore;
 use tauri::{AppHandle, Emitter, Manager};
 
 /// Event ke UI saat daftar perangkat berubah. Payload: `Vec<Peer>` (LAN + manual).
 pub const EVT_DEVICES_UPDATED: &str = "devices://updated";
+/// Event pairing. Payload: `NodeEvent` (`pair_prompt` / `pair_done`).
+pub const EVT_PAIR: &str = "pair://event";
 
 struct AppState {
-    local: DeviceInfo,
+    node: Arc<Node>,
     discovery: Mutex<Option<Discovery>>,
     manual: Arc<ManualPeers>,
 }
@@ -31,6 +35,12 @@ impl AppState {
             .and_then(|d| d.as_ref().map(Discovery::peers))
             .unwrap_or_default();
         peers.extend(self.manual.peers());
+        for p in &mut peers {
+            p.paired = p
+                .device_id
+                .as_deref()
+                .is_some_and(|id| self.node.trust.contains(id));
+        }
         peers
     }
 }
@@ -43,26 +53,26 @@ fn emit_devices(app: &AppHandle) {
 
 /// Cek status satu perangkat manual, kirim event bila berubah.
 async fn probe_and_emit(app: &AppHandle, manual: &ManualPeers, target: &Target) {
-    let Some(local) = app.try_state::<AppState>().map(|s| s.local.clone()) else {
+    let Some(node) = app.try_state::<AppState>().map(|s| s.node.clone()) else {
         return;
     };
-    let result = manual::probe(target, &local).await;
+    let result = manual::probe(target, &node).await;
     if manual.set_status(target, result) {
         emit_devices(app);
     }
 }
 
-/// Buka port Oper dan layani handshake `hello`. Gagal bind (mis. port dipakai) hanya
-/// dicatat: discovery & perangkat manual tetap jalan, tapi perangkat lain tidak bisa
-/// menyambung ke sini.
-fn spawn_listener(local: DeviceInfo) {
+/// Buka port Oper (TLS). Gagal bind (mis. port dipakai) hanya dicatat: discovery &
+/// perangkat manual tetap jalan, tapi perangkat lain tidak bisa menyambung ke sini.
+fn spawn_listener(node: Arc<Node>) {
     tauri::async_runtime::spawn(async move {
-        match session::bind(local.port).await {
+        let port = node.local.port;
+        match session::bind(port).await {
             Ok(listener) => {
-                eprintln!("[oper] mendengarkan di port {}", local.port);
-                session::serve(listener, local, ListenerConfig::default()).await;
+                eprintln!("[oper] mendengarkan (TLS) di port {port}");
+                node.serve(listener).await;
             }
-            Err(e) => eprintln!("[oper] gagal membuka port {}: {e}", local.port),
+            Err(e) => eprintln!("[oper] gagal membuka port {port}: {e}"),
         }
     });
 }
@@ -85,7 +95,7 @@ fn spawn_probe_loop(app: AppHandle, manual: Arc<ManualPeers>) {
 /// Info perangkat ini (header & pairing).
 #[tauri::command]
 fn local_device(state: tauri::State<'_, AppState>) -> DeviceInfo {
-    state.local.clone()
+    state.node.local.clone()
 }
 
 /// Daftar perangkat yang terlihat saat ini (LAN + manual).
@@ -120,6 +130,50 @@ fn remove_device(app: AppHandle, id: String) -> bool {
     removed
 }
 
+/// Mulai pairing dengan perangkat `id` (dari daftar). Selesai setelah kedua pihak
+/// mengonfirmasi kode, menolak, atau waktu habis. Mengembalikan nama perangkat.
+#[tauri::command]
+async fn pair_device(app: AppHandle, id: String) -> Result<String, String> {
+    let state = app.state::<AppState>();
+    let node = state.node.clone();
+    let peer = state
+        .all_peers()
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or("Device not found")?;
+    let mut last = HandshakeError::Unreachable;
+    for host in peer.addrs.iter().take(8) {
+        let Ok(addrs) = tokio::net::lookup_host((host.as_str(), peer.port)).await else {
+            continue;
+        };
+        for addr in addrs.take(4) {
+            match node.pair(addr).await {
+                Ok(remote) => return Ok(remote.name),
+                // Belum tersambung → coba alamat lain. Selain itu: jawaban final.
+                Err(
+                    e @ (HandshakeError::Unreachable
+                    | HandshakeError::Timeout
+                    | HandshakeError::Tls(_)),
+                ) => last = e,
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+    }
+    Err(last.to_string())
+}
+
+/// Jawaban user atas prompt pairing (kode cocok → `true`).
+#[tauri::command]
+fn pair_respond(state: tauri::State<'_, AppState>, peer_id: String, accept: bool) -> bool {
+    state.node.respond(&peer_id, accept)
+}
+
+/// Lupakan perangkat tepercaya (perlu pairing ulang).
+#[tauri::command]
+fn forget_device(state: tauri::State<'_, AppState>, device_id: String) -> bool {
+    state.node.forget(&device_id)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -140,9 +194,24 @@ pub fn run() {
                 }
             };
 
-            spawn_listener(local.clone());
-            app.manage(AppState {
+            let identity = Identity::load_or_create(&data_dir)?;
+            let trust = TrustStore::load(&data_dir);
+            let handle = app.handle().clone();
+            let node = Node::new(
                 local,
+                identity,
+                trust,
+                ListenerConfig::default(),
+                move |ev| match ev {
+                    NodeEvent::TrustChanged => emit_devices(&handle),
+                    other => {
+                        let _ = handle.emit(EVT_PAIR, other);
+                    }
+                },
+            )?;
+            spawn_listener(node.clone());
+            app.manage(AppState {
+                node,
                 discovery: Mutex::new(discovery),
                 manual: manual.clone(),
             });
@@ -153,7 +222,10 @@ pub fn run() {
             local_device,
             list_devices,
             add_device,
-            remove_device
+            remove_device,
+            pair_device,
+            pair_respond,
+            forget_device
         ])
         .build(tauri::generate_context!())
         .expect("gagal membangun Oper")

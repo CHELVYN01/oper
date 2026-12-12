@@ -25,7 +25,7 @@
           <span class="min-w-0 flex-1">
             <span class="block truncate text-sm font-medium">{peer.name}</span>
             <span class="block truncate text-xs text-zinc-500">
-              {peer.addrs[0] ?? "?"}{peer.via !== "lan" ? ` · ${peer.via}` : ""}
+              {peer.paired ? "🔒 paired · " : ""}{peer.addrs[0] ?? "?"}{peer.via !== "lan" ? ` · ${peer.via}` : ""}
             </span>
           </span>
           <span

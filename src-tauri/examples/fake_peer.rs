@@ -3,11 +3,18 @@
 //!   cargo run --example fake_peer -- "Laptop-Palsu"
 //!
 //! Muncul di sidebar Oper; tekan Enter untuk pamit. Juga mencetak perangkat yang ia lihat.
-//! Juga menjalankan listener Oper sungguhan di port 53399, jadi bisa diuji sebagai
-//! perangkat manual: `127.0.0.1:53399` → tampil online dengan nama perangkat palsu ini.
+//! Juga menjalankan listener Oper sungguhan (TLS) di port 53399:
+//! - tambah manual `127.0.0.1:53399` → tampil online dengan nama perangkat palsu ini;
+//! - tekan **Pair** di app → kode tercetak di sini dan **disetujui otomatis**
+//!   (hanya untuk uji; app asli selalu menunggu user).
+
+use std::sync::{Arc, Mutex, Weak};
 
 use oper_lib::device::{DeviceInfo, load_or_create_id};
 use oper_lib::net::discovery::Discovery;
+use oper_lib::net::identity::Identity;
+use oper_lib::net::session::{self, Node, NodeEvent};
+use oper_lib::net::trust::TrustStore;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = std::env::args()
@@ -39,11 +46,45 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     })?;
 
-    // Terima koneksi TCP lalu tutup — cukup agar cek status "online" berhasil.
-    let listener = std::net::TcpListener::bind(("0.0.0.0", local.port))?;
-    std::thread::spawn(move || for _ in listener.incoming() {});
+    // Listener Oper sungguhan (TLS + hello + pairing) di runtime tokio terpisah.
+    let rt = tokio::runtime::Runtime::new()?;
+    let me: Arc<Mutex<Weak<Node>>> = Arc::default();
+    let me2 = me.clone();
+    let node = Node::new(
+        local.clone(),
+        Identity::load_or_create(&dir)?,
+        TrustStore::load(&dir),
+        Default::default(),
+        move |ev| match ev {
+            NodeEvent::PairPrompt {
+                peer_id,
+                name,
+                code,
+                ..
+            } => {
+                println!(">> Pairing dari \"{name}\" — kode {code} (disetujui otomatis)");
+                if let Some(n) = me2.lock().ok().and_then(|w| w.upgrade()) {
+                    n.respond(&peer_id, true);
+                }
+            }
+            NodeEvent::PairDone { ok, reason, .. } => {
+                println!(
+                    ">> Pairing selesai: {}",
+                    if ok {
+                        "BERHASIL".into()
+                    } else {
+                        reason.unwrap_or_default()
+                    }
+                );
+            }
+            NodeEvent::TrustChanged => {}
+        },
+    )?;
+    *me.lock().map_err(|_| "lock")? = Arc::downgrade(&node);
+    let listener = rt.block_on(session::bind(local.port))?;
+    rt.spawn(node.clone().serve(listener));
     println!(
-        "Port TCP {} terbuka (uji tambah manual: 127.0.0.1:{}).",
+        "Listener Oper (TLS) di port {} — uji tambah manual: 127.0.0.1:{}",
         local.port, local.port
     );
 

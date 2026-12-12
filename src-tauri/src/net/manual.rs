@@ -10,9 +10,9 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::device::{DEFAULT_PORT, DeviceInfo};
+use crate::device::DEFAULT_PORT;
 use crate::net::discovery::{Peer, Via};
-use crate::net::session::{self, Remote};
+use crate::net::session::{Node, Remote};
 
 /// Panjang maksimum nama host (RFC 1035).
 pub const MAX_HOST_LEN: usize = 253;
@@ -186,9 +186,9 @@ pub struct ProbeResult {
     pub remote: Option<Remote>,
 }
 
-/// Resolve alamat lalu lakukan handshake `hello`. "Online" hanya bila lawannya
+/// Resolve alamat lalu sambung TLS + `hello`. "Online" hanya bila lawannya
 /// benar-benar app Oper dengan versi protokol yang sama.
-pub async fn probe(target: &Target, local: &DeviceInfo) -> ProbeResult {
+pub async fn probe(target: &Target, node: &Node) -> ProbeResult {
     let addrs: Vec<std::net::SocketAddr> = match tokio::time::timeout(
         PROBE_TIMEOUT,
         tokio::net::lookup_host((target.host.as_str(), target.port)),
@@ -200,10 +200,10 @@ pub async fn probe(target: &Target, local: &DeviceInfo) -> ProbeResult {
     };
     let ips = addrs.iter().map(|a| a.ip().to_string()).collect();
     for addr in &addrs {
-        if let Ok(remote) = session::hello(*addr, local, PROBE_TIMEOUT).await {
+        if let Ok(Ok(v)) = tokio::time::timeout(PROBE_TIMEOUT, node.probe(*addr)).await {
             return ProbeResult {
                 addrs: ips,
-                remote: Some(remote),
+                remote: Some(v.remote),
             };
         }
     }
@@ -331,6 +331,8 @@ impl ManualPeers {
                 port: e.target.port,
                 via: e.target.via(),
                 online: e.remote.is_some(),
+                device_id: e.remote.as_ref().map(|r| r.id.clone()),
+                paired: false,
             })
             .collect()
     }
@@ -486,29 +488,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    fn device(name: &str) -> DeviceInfo {
-        DeviceInfo {
-            id: uuid::Uuid::new_v4().to_string(),
-            name: name.into(),
-            os: "linux".into(),
-            version: "0.1.0".into(),
-            port: 0,
-        }
-    }
-
     #[tokio::test]
     async fn probe_online_only_for_real_oper() {
-        let me = device("Me");
+        use crate::net::session::{spawn_test_server, test_node};
+        let me = test_node("Me", Default::default(), |_| {});
 
         // App Oper sungguhan → online + identitas asli.
-        let listener = session::bind(0).await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        tokio::spawn(session::serve(
-            listener,
-            device("Laptop-B"),
-            Default::default(),
-        ));
-        let r = probe(&t("127.0.0.1", port), &me).await;
+        let addr = spawn_test_server(test_node("Laptop-B", Default::default(), |_| {})).await;
+        let r = probe(&t("127.0.0.1", addr.port()), &me).await;
         assert_eq!(r.addrs, vec!["127.0.0.1"]);
         assert_eq!(r.remote.map(|r| r.name).as_deref(), Some("Laptop-B"));
 
