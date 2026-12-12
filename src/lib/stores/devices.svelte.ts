@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { EVT_DEVICES_UPDATED, type DeviceInfo, type Peer } from "$lib/types";
+import { EVT_DEVICES_UPDATED, type DeviceInfo, type Peer } from "#lib/types.ts";
 
 class DevicesStore {
   me = $state<DeviceInfo | null>(null);
@@ -18,6 +18,18 @@ class DevicesStore {
       invoke<Peer[]>("list_devices"),
     ]);
     return unlisten;
+  }
+
+  /** Tambah perangkat manual. Melempar pesan error siap tampil. */
+  async add(input: string): Promise<Peer> {
+    const peer = await invoke<Peer>("add_device", { input });
+    this.selectedId = peer.id;
+    return peer;
+  }
+
+  async remove(id: string): Promise<void> {
+    await invoke<boolean>("remove_device", { id });
+    if (this.selectedId === id) this.selectedId = null;
   }
 }
 

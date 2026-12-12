@@ -17,7 +17,10 @@ export type Peer = {
   version: string;
   addrs: string[];
   port: number;
-  via: "lan" | "manual";
+  /** lan = mDNS, manual = IP/host, tailscale = manual dengan alamat Tailscale */
+  via: "lan" | "manual" | "tailscale";
+  /** lan selalu true; manual = port Oper bisa dijangkau saat terakhir dicek */
+  online: boolean;
 };
 
 /** Event Tauri (lihat konstanta EVT_* di src-tauri/src/lib.rs). */

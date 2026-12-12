@@ -28,7 +28,9 @@
 
 - **Command** (UI memanggil) — *tambahkan di sini setiap command baru*:
   - `local_device() -> DeviceInfo`
-  - `list_devices() -> Peer[]`
+  - `list_devices() -> Peer[]` (LAN + manual)
+  - `add_device(input: string) -> Peer` (error = pesan siap tampil, bahasa Inggris)
+  - `remove_device(id: string) -> bool`
 - **Event** (Rust mengirim):
   - `devices://updated` — payload `Peer[]` (urut nama), dikirim setiap daftar berubah
   - rencana: `chat://message`, `transfer://offer`, `transfer://progress`, `transfer://done`
@@ -39,6 +41,12 @@
 - Service `_oper._tcp.local.`, instance = ID perangkat, host = `oper-<id>.local.`
 - TXT record: `id`, `name`, `os`, `ver`. Port = port listener.
 - Perangkat sendiri disaring berdasarkan `id`.
+
+## Perangkat manual
+
+- `net/manual.rs`. Disimpan di `<app_data_dir>/manual_peers.json` (hanya alamat).
+- id `manual:<host>:<port>`; `via` = `tailscale` bila 100.64.0.0/10, fd7a:115c:a1e0::/48, atau `*.ts.net`.
+- Status: loop tiap 10 dtk, resolve + TCP connect ke port (timeout 3 dtk).
 
 ## Alur kirim file (rencana)
 

@@ -3,6 +3,7 @@
 //!   cargo run --example fake_peer -- "Laptop-Palsu"
 //!
 //! Muncul di sidebar Oper; tekan Enter untuk pamit. Juga mencetak perangkat yang ia lihat.
+//! Port 53399 dibuka (TCP), jadi bisa juga diuji sebagai perangkat manual: `127.0.0.1:53399`.
 
 use oper_lib::device::{DeviceInfo, load_or_create_id};
 use oper_lib::net::discovery::Discovery;
@@ -36,6 +37,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
         }
     })?;
+
+    // Terima koneksi TCP lalu tutup — cukup agar cek status "online" berhasil.
+    let listener = std::net::TcpListener::bind(("0.0.0.0", local.port))?;
+    std::thread::spawn(move || for _ in listener.incoming() {});
+    println!(
+        "Port TCP {} terbuka (uji tambah manual: 127.0.0.1:{}).",
+        local.port, local.port
+    );
 
     let (tx, rx) = std::sync::mpsc::channel();
     ctrlc_like(tx);

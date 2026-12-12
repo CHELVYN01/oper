@@ -7,7 +7,7 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 
 use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::device::DeviceInfo;
 use crate::error::OperError;
@@ -19,6 +19,18 @@ pub const SERVICE_TYPE: &str = "_oper._tcp.local.";
 pub const MAX_NAME_CHARS: usize = 64;
 pub const MAX_META_CHARS: usize = 16;
 
+/// Cara perangkat ditemukan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Via {
+    /// Ditemukan otomatis lewat mDNS.
+    Lan,
+    /// Ditambahkan manual (IP / nama host).
+    Manual,
+    /// Ditambahkan manual, alamatnya milik Tailscale (100.64.0.0/10, `*.ts.net`).
+    Tailscale,
+}
+
 /// Perangkat lain yang terlihat.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Peer {
@@ -28,8 +40,10 @@ pub struct Peer {
     pub version: String,
     pub addrs: Vec<String>,
     pub port: u16,
-    /// Cara perangkat ditemukan: `lan` (mDNS) atau `manual`.
-    pub via: &'static str,
+    pub via: Via,
+    /// Untuk `lan`: selalu `true` (masih mengumumkan diri).
+    /// Untuk manual: port Oper bisa dijangkau saat terakhir dicek.
+    pub online: bool,
 }
 
 impl Peer {
@@ -59,7 +73,8 @@ impl Peer {
                 .unwrap_or_else(|| "0".into()),
             addrs: addrs.iter().map(ToString::to_string).collect(),
             port: info.get_port(),
-            via: "lan",
+            via: Via::Lan,
+            online: true,
             id,
         })
     }
@@ -206,7 +221,7 @@ mod tests {
         assert_eq!(p.name, "Laptop-B");
         assert_eq!(p.addrs, vec!["10.0.0.5", "192.168.1.20"]);
         assert_eq!(p.port, 53317);
-        assert_eq!(p.via, "lan");
+        assert_eq!(p.via, Via::Lan);
     }
 
     #[test]

@@ -16,7 +16,6 @@ export default defineConfig(() => ({
     sveltekit({
       preprocess: vitePreprocess(),
       adapter: adapter({ fallback: "index.html" }),
-      alias: { $lib: "src/lib" },
     }),
   ],
 
