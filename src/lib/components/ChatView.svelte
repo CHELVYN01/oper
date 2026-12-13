@@ -185,7 +185,7 @@
   }
 </script>
 
-<section class="relative flex h-full min-w-0 flex-1 flex-col bg-white">
+<section class="relative flex h-full min-w-0 flex-1 flex-col bg-paper">
   <header class="flex items-center gap-3 border-b border-line px-6 py-5 lg:gap-4 lg:px-16 lg:py-6">
     <div class="min-w-0 flex-1">
       <h2 class="truncate font-display text-[30px] leading-tight uppercase lg:text-[40px]">{peer.name}</h2>
@@ -197,7 +197,7 @@
     <div class="relative">
       <button class="rounded-full border border-ink px-5 py-2.5 font-medium whitespace-nowrap hover:bg-surface lg:px-7 lg:py-3" onclick={() => (info = !info)}>Info</button>
       {#if info}
-        <div class="absolute top-full right-0 z-30 mt-2 w-72 space-y-3 rounded-[18px] border border-line bg-white p-5 shadow-xl">
+        <div class="absolute top-full right-0 z-30 mt-2 w-72 space-y-3 rounded-[18px] border border-line bg-paper p-5 shadow-xl">
           <p class="label text-muted">Paired device</p>
           <p class="text-sm">
             Messages and files travel over TLS 1.3 straight to {peer.name}. Its identity was verified with a 6-digit code.
@@ -234,7 +234,7 @@
         {#if m.kind === "transfer" && m.transfer && chat.transfers[m.transfer]}
           <TransferCard t={chat.transfers[m.transfer]} peerName={peer.name} />
         {:else if m.format === "code"}
-          <div class="w-[440px] max-w-[90%] rounded-[18px] bg-ink p-5 text-white {m.status === 'failed' ? 'opacity-60' : ''}">
+          <div class="w-[440px] max-w-[90%] rounded-[18px] bg-code p-5 text-white {m.status === 'failed' ? 'opacity-60' : ''}">
             <div class="flex items-center justify-between">
               <span class="label text-white/60">Code{m.status === "sending" ? " · sending…" : ""}</span>
               <button class="label rounded-full bg-white/10 px-3 py-1 hover:bg-white/20" onclick={() => copy(m.key, m.text)}
@@ -266,7 +266,7 @@
 
   <div class="relative px-6 pb-5 lg:px-16 lg:pb-6">
     {#if menu}
-      <div class="absolute bottom-full left-6 z-30 lg:left-16 mb-3 w-80 rounded-[18px] border border-line bg-white p-2 shadow-xl">
+      <div class="absolute bottom-full left-6 z-30 lg:left-16 mb-3 w-80 rounded-[18px] border border-line bg-paper p-2 shadow-xl">
         <button class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-surface" onclick={attach}>
           <span class="label grid size-9 place-items-center rounded-lg bg-brand-soft text-brand">Any</span>
           <span class="flex-1"
@@ -309,7 +309,7 @@
     >
       <button
         type="button"
-        class="grid size-10 shrink-0 place-items-center rounded-full text-xl transition {menu ? 'bg-ink text-white' : 'bg-surface hover:bg-line'}"
+        class="grid size-10 shrink-0 place-items-center rounded-full text-xl transition {menu ? 'bg-ink text-on-ink' : 'bg-surface hover:bg-line'}"
         aria-label="Attach"
         aria-expanded={menu}
         onclick={() => (menu = !menu)}>{menu ? "×" : "+"}</button
@@ -335,7 +335,7 @@
           </div>
         {/if}
         {#if code}
-          <span class="label mb-1 inline-flex items-center gap-2 rounded-full bg-ink px-3 py-1 text-white">
+          <span class="label mb-1 inline-flex items-center gap-2 rounded-full bg-ink px-3 py-1 text-on-ink">
             Code <button type="button" aria-label="Exit code mode" onclick={() => (code = false)}>×</button>
           </span>
         {/if}

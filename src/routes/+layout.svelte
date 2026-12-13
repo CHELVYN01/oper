@@ -51,7 +51,7 @@
   <div
     data-copy-menu
     role="menu"
-    class="fixed z-[100] w-40 rounded-xl border border-line bg-white p-1 shadow-xl"
+    class="fixed z-[100] w-40 rounded-xl border border-line bg-paper p-1 shadow-xl"
     style="left: {copyMenu.x}px; top: {copyMenu.y}px"
   >
     <button role="menuitem" class="flex w-full justify-between rounded-lg px-3 py-2 text-left text-[15px] hover:bg-surface" onclick={copySelection}>

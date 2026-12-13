@@ -3,8 +3,15 @@
   import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
   import { devices } from "#lib/stores/devices.svelte.ts";
   import { osLabel } from "#lib/os.ts";
+  import { theme, type ThemePick } from "#lib/stores/theme.svelte.ts";
 
-  /** The device-name pill opens a small menu: start at login, quit. Desktop only. */
+  const themes: { pick: ThemePick; label: string }[] = [
+    { pick: "system", label: "System" },
+    { pick: "light", label: "Light" },
+    { pick: "dark", label: "Dark" },
+  ];
+
+  /** The device-name pill opens a small menu: theme, start at login, quit. */
   const desktop = $derived(devices.me ? !["android", "ios"].includes(devices.me.os) : false);
   const mac = $derived(devices.me?.os === "macos");
   let open = $state(false);
@@ -37,15 +44,30 @@
 
 <span class="relative hidden sm:inline" data-app-menu>
   <button
-    class="label rounded-full bg-ink px-6 py-3 whitespace-nowrap text-white md:px-8"
+    class="label rounded-full bg-ink px-6 py-3 whitespace-nowrap text-on-ink md:px-8"
     aria-haspopup="menu"
     aria-expanded={open}
     onclick={toggleMenu}
   >
     {devices.me ? `${devices.me.name} · ${osLabel(devices.me.os)}` : "…"} ▾
   </button>
-  {#if open && desktop}
-    <div role="menu" class="absolute right-0 z-50 mt-2 w-72 rounded-2xl border border-line bg-white p-2 shadow-xl">
+  {#if open}
+    <div role="menu" class="absolute right-0 z-50 mt-2 w-72 rounded-2xl border border-line bg-paper p-2 shadow-xl">
+      <div class="px-4 pt-2 pb-3">
+        <p class="label text-muted">Theme</p>
+        <div class="mt-2 grid grid-cols-3 gap-1 rounded-full bg-surface p-1" role="radiogroup" aria-label="Theme">
+          {#each themes as t (t.pick)}
+            <button
+              role="radio"
+              aria-checked={theme.pick === t.pick}
+              class="rounded-full py-1.5 text-[14px] transition {theme.pick === t.pick ? 'bg-ink text-on-ink' : 'hover:bg-surface-hover'}"
+              onclick={() => theme.set(t.pick)}>{t.label}</button
+            >
+          {/each}
+        </div>
+      </div>
+      {#if desktop}
+      <div class="my-1 border-t border-line"></div>
       <button
         role="menuitemcheckbox"
         aria-checked={atLogin === true}
@@ -71,6 +93,7 @@
       >
         Quit Oper <span class="label text-muted">{mac ? "⌘Q" : "Ctrl+Q"}</span>
       </button>
+      {/if}
     </div>
   {/if}
 </span>

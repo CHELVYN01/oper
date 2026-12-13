@@ -44,7 +44,7 @@
     <button
       type="button"
       class="relative min-h-0 overflow-hidden rounded-xl {tileClass(i)} {kind === 'video'
-        ? 'bg-ink text-white'
+        ? 'bg-ink text-on-ink'
         : 'bg-brand-soft text-brand'} {tile.path ? 'cursor-pointer' : 'cursor-default'}"
       title={tile.name}
       disabled={!tile.path}
@@ -70,7 +70,7 @@
         </span>
       {/if}
       {#if last}
-        <span class="absolute inset-0 grid place-items-center bg-ink/80 text-[26px] font-medium text-white">+{more + 1}</span>
+        <span class="absolute inset-0 grid place-items-center bg-black/70 text-[26px] font-medium text-white">+{more + 1}</span>
       {/if}
     </button>
   {/each}

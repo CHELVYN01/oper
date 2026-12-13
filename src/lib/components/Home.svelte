@@ -102,7 +102,7 @@
   });
 </script>
 
-<div class="flex h-screen flex-col overflow-hidden bg-white">
+<div class="flex h-screen flex-col overflow-hidden bg-paper">
   <header class="mx-6 flex items-center gap-3 border-b border-line py-5 md:mx-12 md:gap-6 md:py-7">
     <span class="flex items-center gap-3">
       <img src={logo} alt="" class="size-9 md:size-10" />
@@ -135,7 +135,7 @@
           onclick={sendFile}>Send file ↗</button
         >
         <button
-          class="rounded-xl border border-ink px-8 py-[clamp(10px,1.8vh,16px)] font-medium whitespace-nowrap transition hover:bg-ink hover:text-white md:px-10"
+          class="rounded-xl border border-ink px-8 py-[clamp(10px,1.8vh,16px)] font-medium whitespace-nowrap transition hover:bg-ink hover:text-on-ink md:px-10"
           onclick={startChat}>Start chat</button
         >
       </div>
@@ -183,7 +183,7 @@
         <div class="grid grid-cols-1 gap-4 min-[860px]:grid-cols-2">
         {#each online as peer (peer.id)}
           <button
-            class="group flex h-[clamp(124px,18.5vh,208px)] min-w-0 flex-col rounded-[20px] bg-surface p-[clamp(14px,2.4vh,24px)] md:px-6 text-left transition hover:bg-[#eeece7]
+            class="group flex h-[clamp(124px,18.5vh,208px)] min-w-0 flex-col rounded-[20px] bg-surface p-[clamp(14px,2.4vh,24px)] md:px-6 text-left transition hover:bg-surface-hover
               {chat.pending.length > 0 && peer.paired ? 'ring-2 ring-brand' : ''}"
             onclick={() => open(peer)}
           >
@@ -194,7 +194,7 @@
             <span class="mt-1 truncate py-0.5 font-display text-[clamp(22px,min(3vw,4.2vh),44px)] leading-tight uppercase">{peer.name}</span>
             <span class="mt-auto flex items-center justify-between gap-3">
               <span class="label truncate text-muted">{peer.addrs[0] ?? "?"} · {peer.via}</span>
-              <span class="grid size-[clamp(32px,5.5vh,44px)] shrink-0 place-items-center rounded-full bg-ink text-white transition group-hover:bg-brand">→</span>
+              <span class="grid size-[clamp(32px,5.5vh,44px)] shrink-0 place-items-center rounded-full bg-ink text-on-ink transition group-hover:bg-brand group-hover:text-white">→</span>
             </span>
           </button>
         {/each}

@@ -4,7 +4,7 @@
 
 ## Current status
 
-**Stage 1 — Desktop MVP** · done · **Stage 1b — Send Anything** · done · **Stage 2 — Windows & macOS** · done · **Stage 4 — Extras** · in progress
+**Stage 1 — Desktop MVP** · done · **Stage 1b — Send Anything** · done · **Stage 2 — Windows & macOS** · done · **Stage 4 — Extras** · done
 
 ## Next
 
@@ -12,8 +12,8 @@
 - [x] Linux firewall script
 - [x] Stage 2: cross-OS testing (maintainer, with `docs/testing/cross-os.md`)
 - [x] Stage 1b (see PLAN.md §7): folders, clipboard, resume + speed/ETA, gallery
-- [ ] **Stage 4 (see PLAN.md §7)** ← next: ~~notifications~~, ~~tray/autostart~~, dark theme
-- [ ] Stage 3 — Android (after Stage 4, maintainer's choice)
+- [x] Stage 4 (see PLAN.md §7): notifications, tray/autostart, dark theme
+- [ ] **Stage 3 — Android** ← next
 
 ## Done
 
@@ -30,6 +30,16 @@
 - [x] First UI: device sidebar + local device info
 
 ## Session log
+
+### 2026-12-13 — dark theme (branch `feat/dark-theme`)
+- `app.css`: new tokens `paper` (page/card), `on-ink` (text on an `ink` fill), `code` (code card),
+  `surface-hover`; `:root[data-theme="dark"]` flips them (+ `color-scheme`, dark scrollbar).
+  Components use `bg-paper` instead of `bg-white` and `text-on-ink` on `bg-ink`; white stays white on red.
+- `stores/theme.svelte.ts`: System / Light / Dark, saved in `localStorage` (`oper.theme`, UI preference only),
+  follows OS changes on System, also sets the window frame theme (`core:window:allow-set-theme`).
+  `app.html` sets `data-theme` before the first paint (no white flash).
+- UI: Theme switch at the top of the Home device-name menu (`AppMenu.svelte`, now on every platform).
+- Checked with headless Firefox screenshots + a Tauri IPC mock (Home, menu, chat; light & dark).
 
 ### 2026-12-13 — tray & start at login (branch `feat/tray`)
 - `src-tauri/src/tray.rs` (desktop only): tray icon with **Open Oper** / **Quit Oper**; the window's ✕ hides

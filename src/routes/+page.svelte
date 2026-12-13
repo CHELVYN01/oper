@@ -8,9 +8,10 @@
   import { chat } from "#lib/stores/chat.svelte.ts";
   import { devices } from "#lib/stores/devices.svelte.ts";
   import { pairing } from "#lib/stores/pairing.svelte.ts";
+  import { theme } from "#lib/stores/theme.svelte.ts";
 
   onMount(() => {
-    const unlisten: (() => void)[] = [];
+    const unlisten: (() => void)[] = [theme.init()];
     devices.init().then((u) => unlisten.push(u));
     pairing.init().then((u) => unlisten.push(u));
     chat.init().then((u) => unlisten.push(u));

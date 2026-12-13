@@ -4,8 +4,8 @@
 
 {#if pairing.prompt}
   {@const p = pairing.prompt}
-  <div class="fixed inset-0 z-50 grid place-items-center bg-ink/40 p-6">
-    <div class="w-full max-w-md rounded-[24px] bg-white p-8 text-center shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="pair-title">
+  <div class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-6">
+    <div class="w-full max-w-md rounded-[24px] bg-paper p-8 text-center shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="pair-title">
       <p class="label text-brand">{p.incoming ? "Pairing request" : "Pairing"}</p>
       <h2 id="pair-title" class="mt-3 font-display text-[32px] leading-tight uppercase">{p.name}</h2>
       <p class="mt-6 font-display text-[clamp(48px,8vw,64px)] leading-none tracking-[0.12em]">

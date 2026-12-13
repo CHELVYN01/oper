@@ -5,6 +5,15 @@
     <link rel="icon" type="image/svg+xml" href="%sveltekit.assets%/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Tauri + SvelteKit + Typescript App</title>
+    <script>
+      // Pick the theme before the first paint (no white flash). Kept in sync with #lib/stores/theme.svelte.ts.
+      (function () {
+        var pick = null;
+        try { pick = localStorage.getItem("oper.theme"); } catch (e) {}
+        var dark = pick === "dark" || (pick !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+      })();
+    </script>
     %sveltekit.head%
   </head>
   <body data-sveltekit-preload-data="hover">
