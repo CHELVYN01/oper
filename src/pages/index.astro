@@ -4,15 +4,22 @@ import Donate from '../components/Donate.astro';
 import Network from '../components/Network.astro';
 import { SITE, url } from '../config';
 
-const ticker = ['No server', 'No account', 'Any size', 'Encrypted', 'LAN + Tailscale', 'Accept / Decline', 'Open source', 'MIT'];
+const facts = [
+  ['No server', 'Device to device, nothing in between'],
+  ['No account', 'Open it and start sending'],
+  ['Any size', 'Checked with BLAKE3 on arrival'],
+  ['Encrypted', 'Mutual TLS 1.3 on every connection'],
+];
 
 const features = [
   { t: 'Finds your devices', d: 'Same Wi-Fi? They just appear (mDNS). Elsewhere: an IP or Tailscale name.', g: 'radar', tone: 'sand', span: 5, rot: -1.6 },
   { t: 'Chat', d: 'Text, links and code snippets, device to device.', g: 'chat', tone: 'red', span: 4, rot: 1.2 },
   { t: 'Any size', d: 'No upload limits. BLAKE3-checked on arrival.', g: 'size', tone: 'ink', span: 3, rot: -0.6 },
-  { t: 'Folders, clipboard & resume', d: 'Whole folders, the clipboard, transfers that survive a Wi-Fi drop.', g: 'resume', tone: 'soon', span: 4, rot: 1.4, soon: true },
-  { t: 'Nothing uninvited', d: 'Only paired devices can send. Every file waits for your Accept.', g: 'gate', tone: 'sand', span: 5, rot: -1 },
-  { t: 'Encrypted', d: 'Mutual TLS 1.3, post-quantum key exchange.', g: 'lock', tone: 'pink', span: 3, rot: 0.9 },
+  { t: 'Folders, clipboard & resume', d: 'Whole folders, Ctrl+V from the clipboard, transfers that survive a Wi-Fi drop.', g: 'resume', tone: 'pink', span: 4, rot: 1.4 },
+  { t: 'Nothing uninvited', d: 'Only paired devices can send. Every file waits for your Accept.', g: 'gate', tone: 'ink', span: 5, rot: -1 },
+  { t: 'Encrypted', d: 'Mutual TLS 1.3, post-quantum key exchange.', g: 'lock', tone: 'sand', span: 3, rot: 0.9 },
+  { t: 'Photos & videos', d: 'Arrive as a gallery with thumbnails.', g: 'gallery', tone: 'sand', span: 5, rot: -0.8 },
+  { t: 'Always ready', d: 'Lives in the tray, tells you when something arrives. Light or dark, like your system.', g: 'bell', tone: 'red', span: 7, rot: 1 },
 ];
 
 const stats = [
@@ -66,7 +73,7 @@ const platforms = [
   ['Windows', '.exe · .msi', 0],
   ['macOS', 'universal .dmg', 90],
   ['Linux', '.rpm · .deb · AppImage', 180],
-  ['Android', 'coming soon', 270],
+  ['Android', 'planned', 270],
 ] as const;
 ---
 <Base>
@@ -85,7 +92,7 @@ const platforms = [
           No server, no account, no shared folders.
         </p>
         <div class="cta">
-          <a href={SITE.releases} class="btn primary">Download <span aria-hidden="true">↗</span></a>
+          <a href={url('/download/')} class="btn primary">Download <span aria-hidden="true">→</span></a>
           <a href={SITE.repo} class="btn ghost">Source code</a>
         </div>
       </div>
@@ -93,16 +100,20 @@ const platforms = [
     </div>
   </section>
 
-  <div class="marquee" aria-hidden="true">
-    <div class="track">
-      {[0, 1].map(() => (<span>{ticker.map((t) => (<><b>{t}</b><i>✦</i></>))}</span>))}
-    </div>
-  </div>
+  <section class="wrap facts" aria-label="At a glance">
+    <ul>
+      {facts.map(([t, d], i) => (
+        <li class="reveal" style={`--i:${i}`}>
+          <b class="display">{t}</b>
+          <span class="muted">{d}</span>
+        </li>
+      ))}
+    </ul>
+  </section>
 
   <!-- ============ NO MIDDLE ============ -->
   <section class="wrap block nomid">
     <div class="reveal">
-      <span class="label red">[02] No middle</span>
       <h2 class="display">Most apps take<br />the <s>long way</s> round.</h2>
     </div>
     <div class="routes reveal" style="--i:1">
@@ -136,7 +147,6 @@ const platforms = [
   <!-- ============ FEATURES: scattered, not a grid ============ -->
   <section class="wrap block">
     <div class="reveal head">
-      <span class="label red">[03] What it does</span>
       <h2 class="display">Like AirDrop,<br /><span class="outline">for everything</span> you own.</h2>
     </div>
     <ul class="scatter">
@@ -148,6 +158,8 @@ const platforms = [
             {f.g === 'size' && (<><rect x="6" y="40" width="10" height="18" class="fill" /><rect x="22" y="26" width="10" height="32" class="fill" /><rect x="38" y="8" width="10" height="50" class="fill" /><path d="M54 4 v56" /></>)}
             {f.g === 'resume' && (<><path d="M50 22 A 22 22 0 1 0 54 36" /><path d="M44 14 L 52 22 L 42 28" /></>)}
             {f.g === 'gate' && (<><path d="M8 32 h20" /><circle cx="36" cy="32" r="8" class="fill" /><path d="M44 32 h12" stroke-dasharray="3 4" /></>)}
+            {f.g === 'gallery' && (<><rect x="6" y="6" width="24" height="24" rx="5" class="fill-soft" /><rect x="34" y="6" width="24" height="24" rx="5" /><rect x="6" y="34" width="24" height="24" rx="5" /><rect x="34" y="34" width="24" height="24" rx="5" class="fill" /></>)}
+            {f.g === 'bell' && (<><path d="M16 44 V30 a16 16 0 0 1 32 0 V44 l4 6 H12 z" /><path d="M27 56 a5 5 0 0 0 10 0" /><circle cx="50" cy="14" r="6" class="fill" /></>)}
             {f.g === 'lock' && (<><rect x="12" y="28" width="40" height="28" rx="6" /><path d="M20 28 v-8 a12 12 0 0 1 24 0 v8" /><circle cx="32" cy="42" r="4" class="fill" /></>)}
           </svg>
           <h3 class="display">{f.t}</h3>
@@ -169,7 +181,6 @@ const platforms = [
     </svg>
     <div class="wrap oss-inner">
       <div class="oss-text reveal">
-        <span class="label red">[04] Open source</span>
         <h2 class="display">Read every<br />line.</h2>
         <p>
           Oper is MIT-licensed and built in the open. The code that moves your files is the
@@ -196,7 +207,6 @@ const platforms = [
   <section class="wrap block how">
     <div>
       <div class="reveal">
-        <span class="label red">[05] How it works</span>
         <h2 class="display">Three moves.<br />No setup.</h2>
       </div>
       <ol class="steps">
@@ -220,17 +230,16 @@ const platforms = [
   <!-- ============ PLATFORMS: orbit ============ -->
   <section class="wrap block orbit-sec">
     <div class="reveal">
-      <span class="label red">[06] Everywhere</span>
       <h2 class="display">One app.<br />Every OS.</h2>
-      <p class="muted">One codebase, built with Tauri 2. Grab the installer for your system from the releases page.</p>
-      <a href={SITE.releases} class="btn dark">All downloads ↗</a>
+      <p class="muted">One codebase, built with Tauri 2. Grab the installer for your system from the download page.</p>
+      <a href={url('/download/')} class="btn dark">All downloads →</a>
     </div>
     <div class="orbit reveal" style="--i:1">
       <div class="ring r1"></div><div class="ring r2"></div>
       <img src={url('/img/oper-mark.svg')} alt="" class="core" />
       <div class="spin">
         {platforms.map(([n, f, a]) => (
-          <a href={SITE.releases} class="planet" style={`--a:${a}deg`}>
+          <a href={url('/download/')} class="planet" style={`--a:${a}deg`}>
             <span class="pill"><b>{n}</b><span class="label">{f}</span></span>
           </a>
         ))}
@@ -258,14 +267,13 @@ const platforms = [
   .hint { margin: 24px 0 0; }
   @media (hover: none) { .hint { display: none; } }
 
-  /* ---- marquee ---- */
-  .marquee { background: var(--red); color: #fff; overflow: hidden; padding: 20px 0; transform: rotate(-1.6deg) scale(1.03); margin-top: 8px; }
-  .track { display: flex; width: max-content; animation: marquee 34s linear infinite; }
-  .marquee:hover .track { animation-play-state: paused; }
-  .track > span { display: flex; align-items: center; }
-  .track b { font: 300 clamp(28px, 3.4vw, 48px)/1 var(--display); white-space: nowrap; padding: 0 28px; }
-  .track i { font-style: normal; font-size: 20px; opacity: .7; }
-  @keyframes marquee { to { transform: translateX(-50%); } }
+  /* ---- facts ---- */
+  .facts { margin-top: clamp(56px, 7vw, 96px); }
+  .facts ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .facts li { display: flex; flex-direction: column; gap: 8px; padding: 32px 28px; border-left: 1px solid var(--line); }
+  .facts li:first-child { border-left: 0; padding-left: 0; }
+  .facts b { font-weight: 300; font-size: clamp(26px, 2.6vw, 36px); line-height: 1.05; }
+  .facts .muted { font-size: 15px; color: var(--ink-2); margin: 0; }
 
   .block { margin-top: clamp(110px, 13vw, 180px); }
   h2 { font-size: clamp(42px, 6.2vw, 92px); margin: 20px 0 0; }
@@ -369,6 +377,9 @@ const platforms = [
   @keyframes spin { to { rotate: 360deg; } }
 
   @media (max-width: 960px) {
+    .facts ul { grid-template-columns: 1fr 1fr; }
+    .facts li:nth-child(3) { border-left: 0; padding-left: 0; }
+    .facts li:nth-child(n+3) { border-top: 1px solid var(--line); }
     .scatter { grid-template-columns: 1fr 1fr; }
     .tile { grid-column: span 1; margin-top: 0 !important; }
     .oss-inner, .how, .orbit-sec { grid-template-columns: 1fr; }
@@ -382,7 +393,7 @@ const platforms = [
     .pill { padding: 8px 14px; } .pill b { font-size: 18px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .track, .code-scroll, .spin, .pill, .core, .ping, .line .swoosh { animation: none; }
+    .code-scroll, .spin, .pill, .core, .ping, .line .swoosh { animation: none; }
     .branches path { animation: none; stroke-dashoffset: 0; }
   }
 </style>

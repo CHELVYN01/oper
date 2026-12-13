@@ -4,7 +4,7 @@ description: Download Oper for Windows, macOS or Linux.
 order: 1
 ---
 
-Download the latest version from
+Download the latest version from the **[download page](../../download/)**, or from
 **[GitHub Releases](https://github.com/CHELVYN01/oper/releases)**.
 
 | Platform | File |

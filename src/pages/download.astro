@@ -1,0 +1,217 @@
+---
+import Base from '../layouts/Base.astro';
+import { SITE, asset, url } from '../config';
+
+const commands = {
+  unix: `curl -fsSL ${SITE.installBase}/install.sh | sh`,
+  windows: `irm ${SITE.installBase}/install.ps1 | iex`,
+};
+
+const columns = [
+  {
+    id: 'macos',
+    name: 'macOS',
+    text: 'macOS 11 or later, Apple Silicon and Intel. Download the .dmg and drag Oper to Applications, or use the line above.',
+    files: [['.dmg', 'Oper_{v}_universal.dmg']],
+  },
+  {
+    id: 'linux',
+    name: 'Linux',
+    text: 'x86_64. The line above installs the .rpm with dnf or the .deb with apt, or an AppImage anywhere else.',
+    files: [['.rpm', 'Oper-{v}-1.x86_64.rpm'], ['.deb', 'Oper_{v}_amd64.deb'], ['.AppImage', 'Oper_{v}_amd64.AppImage']],
+  },
+  {
+    id: 'windows',
+    name: 'Windows',
+    text: 'Windows 10 or 11, 64-bit. Adds a Start menu entry. The .msi is for managed PCs.',
+    files: [['.exe', 'Oper_{v}_x64-setup.exe'], ['.msi', 'Oper_{v}_x64_en-US.msi']],
+  },
+];
+---
+<Base title="Download" description={`Download Oper ${SITE.version} for Windows, macOS and Linux.`}>
+  <section class="wrap hero">
+    <h1 class="display">
+      Download Oper<br /><span class="soft">Free and open source.</span>
+    </h1>
+    <p class="lead">
+      Download the installer, or paste one line into a terminal. Either way you get the
+      latest version ({SITE.version}), checked against its SHA-256 before it installs.
+    </p>
+
+    <div class="get">
+      <a href="#systems" class="btn dark" id="main-dl">Choose a download <span aria-hidden="true">↓</span></a>
+      <span class="note" id="main-note">Windows · macOS · Linux · or install from the terminal:</span>
+    </div>
+
+    <div class="term" id="term">
+      <div class="term-tabs" role="tablist" aria-label="Terminal">
+        <button role="tab" aria-selected="true" data-cmd="unix">macOS · Linux</button>
+        <button role="tab" aria-selected="false" data-cmd="windows">Windows</button>
+      </div>
+      <div class="term-line">
+        <span class="prompt" aria-hidden="true" id="prompt">$</span>
+        <code id="cmd">{commands.unix}</code>
+        <button type="button" class="copy" id="copy">Copy</button>
+      </div>
+    </div>
+    <p class="small" id="term-hint">Linux and macOS: paste into Terminal. Windows: paste into PowerShell.</p>
+  </section>
+
+  <section class="wrap systems" id="systems">
+    {columns.map((c) => (
+      <div class="col" id={c.id}>
+        <h2>{c.name}</h2>
+        <p>{c.text}</p>
+        <div class="files">
+          {c.files.map(([label, file]) => (
+            <a href={asset(file)}>{label} <span aria-hidden="true">↓</span></a>
+          ))}
+        </div>
+      </div>
+    ))}
+  </section>
+
+  <section class="wrap extra">
+    <div class="verify">
+      <h2 class="sub">Verify your download</h2>
+      <p>
+        Every release has a <code>SHA256SUMS.txt</code>. Put it next to the file you
+        downloaded and run:
+      </p>
+      <pre><code>sha256sum -c SHA256SUMS.txt --ignore-missing</code></pre>
+      <a href={asset('SHA256SUMS.txt')} class="btn ghost sm">SHA256SUMS.txt ↓</a>
+    </div>
+    <ul class="more">
+      <li>
+        <span class="label">Step by step</span>
+        <a href={url('/docs/install/')}>Install guide →</a>
+      </li>
+      <li>
+        <span class="label">Release notes</span>
+        <a href={`${SITE.releases}/tag/v${SITE.version}`}>What's new in {SITE.version} ↗</a>
+      </li>
+      <li>
+        <span class="label">The install scripts</span>
+        <span><a href={url('/install.sh')}>install.sh</a> · <a href={url('/install.ps1')}>install.ps1</a></span>
+      </li>
+      <li>
+        <span class="label">Older versions</span>
+        <a href={SITE.releases}>All releases on GitHub ↗</a>
+      </li>
+      <li>
+        <span class="label">Android</span>
+        <span class="muted">Planned, on hold for now</span>
+      </li>
+    </ul>
+  </section>
+</Base>
+
+<script define:vars={{ commands, exe: asset('Oper_{v}_x64-setup.exe'), dmg: asset('Oper_{v}_universal.dmg') }}>
+  const ua = navigator.userAgent;
+  const os = /Windows/i.test(ua) ? 'windows'
+    : /Macintosh|Mac OS X/i.test(ua) && !/iPhone|iPad/i.test(ua) ? 'macos'
+    : /Linux|X11/i.test(ua) && !/Android/i.test(ua) ? 'linux'
+    : null;
+
+  const btn = document.getElementById('main-dl');
+  const note = document.getElementById('main-note');
+  const tabs = document.querySelectorAll('[data-cmd]');
+  const cmd = document.getElementById('cmd');
+  const prompt = document.getElementById('prompt');
+
+  function pick(kind) {
+    tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.cmd === kind)));
+    cmd.textContent = commands[kind];
+    prompt.textContent = kind === 'windows' ? 'PS>' : '$';
+  }
+  tabs.forEach((t) => t.addEventListener('click', () => pick(t.dataset.cmd)));
+
+  if (os === 'windows') {
+    btn.innerHTML = 'Download for Windows <span aria-hidden="true">↓</span>';
+    btn.href = exe;
+    note.textContent = '64-bit installer · or install from PowerShell:';
+    pick('windows');
+  } else if (os === 'macos') {
+    btn.innerHTML = 'Download for Mac <span aria-hidden="true">↓</span>';
+    btn.href = dmg;
+    note.textContent = 'Apple Silicon and Intel · or install from the terminal:';
+  } else if (os === 'linux') {
+    btn.innerHTML = 'Download for Linux <span aria-hidden="true">↓</span>';
+    btn.href = '#linux';
+    note.textContent = '.rpm, .deb or AppImage below · or install from the terminal:';
+  }
+  if (os) document.getElementById(os)?.classList.add('yours');
+
+  const copy = document.getElementById('copy');
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(cmd.textContent);
+      copy.textContent = 'Copied';
+    } catch {
+      getSelection()?.selectAllChildren(cmd);
+      copy.textContent = 'Press Ctrl+C';
+    }
+    setTimeout(() => (copy.textContent = 'Copy'), 1600);
+  });
+</script>
+
+<style>
+  .hero { padding-top: clamp(56px, 9vw, 112px); }
+  h1 { font-size: clamp(48px, 7.5vw, 104px); line-height: 1.02; }
+  .soft { color: var(--ink-3); }
+  .lead { font-size: clamp(17px, 1.5vw, 20px); color: var(--ink-2); max-width: 52ch; margin: 28px 0 0; }
+
+  .get { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; margin-top: 44px; }
+  .note { color: var(--ink-3); font-size: 15px; }
+
+  .term { margin-top: 16px; max-width: 860px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--sand); }
+  .term-tabs { display: flex; gap: 4px; padding: 6px; border-bottom: 1px solid var(--line); }
+  .term-tabs button {
+    font: 500 13px/1 var(--body); border: 0; background: transparent; color: var(--ink-3);
+    padding: 9px 12px; border-radius: 8px; cursor: pointer;
+  }
+  .term-tabs button[aria-selected='true'] { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+  .term-line { display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 18px; }
+  .prompt { font: 400 14px/1 var(--mono); color: var(--ink-3); flex: none; }
+  .term-line code { font: 400 14px/1.5 var(--mono); flex: 1; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+  .copy {
+    flex: none; font: 500 13px/1 var(--body); padding: 9px 14px; border-radius: 8px; cursor: pointer;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+  }
+  .copy:hover { border-color: var(--ink); }
+  .small { color: var(--ink-3); font-size: 13px; margin: 12px 0 0; }
+
+  .systems {
+    margin-top: clamp(56px, 7vw, 88px);
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 32px;
+  }
+  .col { border-top: 1px solid var(--line); padding: 24px 0 28px; }
+  .col.yours { border-top-color: var(--red); }
+  .col h2 { font: 500 18px/1.3 var(--body); margin: 0 0 8px; }
+  .col p { color: var(--ink-2); font-size: 15px; margin: 0 0 16px; max-width: 36ch; }
+  .files { display: flex; flex-wrap: wrap; gap: 8px; }
+  .files a {
+    font: 400 13px/1 var(--mono); text-decoration: none; padding: 9px 12px;
+    border: 1px solid var(--line); border-radius: 8px;
+  }
+  .files a:hover { border-color: var(--ink); }
+
+  .extra {
+    margin-top: clamp(72px, 9vw, 120px);
+    display: grid; grid-template-columns: 1.1fr 1fr; gap: clamp(32px, 6vw, 96px); align-items: start;
+  }
+  .sub { font: 500 18px/1.3 var(--body); margin: 0; }
+  .verify p { color: var(--ink-2); margin: 12px 0 16px; max-width: 46ch; }
+  .verify p code { font: 400 .86em var(--mono); background: var(--sand); padding: 2px 6px; border-radius: 6px; }
+  .verify pre { margin: 0 0 20px; padding: 18px 22px; border-radius: 14px; background: var(--sand); border: 1px solid var(--line); overflow-x: auto; }
+  .verify pre code { font: 400 14px var(--mono); }
+  .more { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  .more li { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+  .more a { text-decoration: none; font-weight: 500; }
+  .more a:hover { color: var(--red); }
+  .muted { color: var(--ink-3); }
+
+  @media (max-width: 860px) {
+    .systems, .extra { grid-template-columns: 1fr; }
+  }
+</style>

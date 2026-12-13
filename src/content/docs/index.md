@@ -16,14 +16,16 @@ address you can reach.
 1. **[Install Oper](install/)** on two devices.
 2. **[Pair them](pairing/)** — once, with a 6-digit code.
 3. **[Chat & send files](sending/)**.
+4. Optional: let it **[run in the background](background/)**.
 
 Something not showing up? See **[Troubleshooting](troubleshooting/)**.
 
 ## Status
 
-Oper is in an early preview (**v0.1**). Linux, Windows and macOS work and were tested on
-real devices. Still coming: sending whole folders, the clipboard, resuming dropped
-transfers, and the Android app.
+Oper **v0.2** is ready for daily use on **Linux, Windows and macOS**, tested on real
+devices. It sends chats, files, whole folders, photos and videos and the clipboard, and
+picks up a transfer where it stopped if the connection drops. The Android app is planned
+but on hold for now.
 
 ## Principles
 

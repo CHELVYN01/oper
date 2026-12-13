@@ -18,7 +18,6 @@ const stack = [
 ---
 <Base title="About" description="Why Oper exists, the principles behind it, and who makes it.">
   <section class="wrap hero">
-    <span class="label red">[About] Oper /ˈo.pər/ — Indonesian for “pass it over”</span>
     <h1 class="display">Your devices,<br /><span class="red">talking directly.</span></h1>
     <p class="lead">
       Moving a file from your laptop to your phone shouldn’t mean uploading it to the cloud,
@@ -28,11 +27,9 @@ const stack = [
   </section>
 
   <section class="wrap block">
-    <span class="label red">[01] Principles</span>
     <ul class="principles">
       {principles.map(([t, d], i) => (
         <li>
-          <span class="label">{String(i + 1).padStart(2, '0')}</span>
           <h3 class="display">{t}</h3>
           <p>{d}</p>
         </li>
@@ -42,7 +39,6 @@ const stack = [
 
   <section class="wrap block two">
     <div class="card maker">
-      <span class="label">[02] The maker</span>
       <div class="who">
         <img src={`${SITE.authorUrl}.png?size=160`} alt="" width="80" height="80" loading="lazy" />
         <div>
@@ -62,7 +58,6 @@ const stack = [
     </div>
 
     <div class="card open">
-      <span class="label">[03] Open source</span>
       <h3 class="display">MIT licensed.</h3>
       <p>
         Read the code, change it, ship it — personal or commercial. Every change is
@@ -87,7 +82,7 @@ const stack = [
   .principles { list-style: none; padding: 0; margin: 32px 0 0; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); }
   .principles li { padding: 32px 28px 0 0; }
   .principles li + li { padding-left: 28px; border-left: 1px solid var(--line); }
-  .principles h3 { font-size: 36px; margin: 40px 0 12px; }
+  .principles h3 { font-size: 36px; margin: 0 0 12px; }
   .principles p { color: var(--ink-2); font-size: 15px; margin: 0; }
 
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }

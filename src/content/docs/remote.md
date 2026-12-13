@@ -1,7 +1,7 @@
 ---
 title: Remote devices & Tailscale
 description: Reach devices that aren't on your local network.
-order: 4
+order: 5
 ---
 
 Automatic discovery only works on the same local network. For anything else, add the

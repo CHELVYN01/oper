@@ -9,8 +9,16 @@ export const SITE = {
   releases: 'https://github.com/CHELVYN01/oper/releases',
   author: 'CHELVYN01',
   authorUrl: 'https://github.com/CHELVYN01',
-  version: '0.1.0',
+  version: '0.2.0',
+  // Where the one-line installers are fetched from. Served from this repo's `website`
+  // branch so it is always under the project's control; switch to the site's own
+  // domain once it has one.
+  installBase: 'https://raw.githubusercontent.com/CHELVYN01/oper/website/public',
 };
+
+/** Direct link to a file of the current release on GitHub. */
+export const asset = (file: string) =>
+  `${SITE.repo}/releases/download/v${SITE.version}/${file.replaceAll('{v}', SITE.version)}`;
 
 export const DONATE = [
   { name: 'GitHub Sponsors', note: 'Monthly or one-time, worldwide', url: '' },

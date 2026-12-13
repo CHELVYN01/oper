@@ -1,7 +1,7 @@
 ---
 title: Security
 description: How Oper protects your chats and files.
-order: 6
+order: 7
 ---
 
 - **Direct connections.** Data goes from your device to your other device. There is no

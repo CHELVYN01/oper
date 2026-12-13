@@ -1,7 +1,7 @@
 ---
 title: Troubleshooting
 description: The other device doesn't show up, or connecting fails.
-order: 5
+order: 6
 ---
 
 ## The other device doesn't appear
@@ -36,6 +36,11 @@ sudo ufw allow 5353/udp
 
 From a copy of the source code, `scripts/firewall-linux.sh` checks this for you
 (`--apply` opens the ports, `--remove` closes them).
+
+## No tray icon on Linux
+
+On GNOME, install the AppIndicator extension — see
+[Background & notifications](../background/#linux-no-tray-icon-on-gnome).
 
 ## Another app uses port 53317
 
