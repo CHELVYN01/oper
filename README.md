@@ -160,16 +160,25 @@ menu has **Start at login** and the theme setting.
 
 ## How it works
 
+```mermaid
+flowchart LR
+    subgraph A["Device A"]
+        direction TB
+        uiA["Interface<br/>SvelteKit"]
+        coreA["Core<br/>Rust · Tauri 2"]
+        uiA <--> coreA
+    end
+    subgraph B["Device B"]
+        direction TB
+        uiB["Interface<br/>SvelteKit"]
+        coreB["Core<br/>Rust · Tauri 2"]
+        uiB <--> coreB
+    end
+    A <-->|"TLS 1.3, peer to peer<br/>LAN or Tailscale"| B
 ```
- Device A                                   Device B
-┌──────────────────────┐                  ┌──────────────────────┐
-│ UI (SvelteKit)       │                  │ UI (SvelteKit)       │
-├──────────────────────┤   TLS 1.3, P2P   ├──────────────────────┤
-│ Core (Rust, Tauri 2) │ ◄──────────────► │ Core (Rust, Tauri 2) │
-│ discovery · pairing  │   LAN/Tailscale  │ discovery · pairing  │
-│ sessions · transfer  │                  │ sessions · transfer  │
-└──────────────────────┘                  └──────────────────────┘
-```
+
+Each device runs the same application: a web interface on top of a Rust core that handles discovery,
+pairing, encryption and transfers. The two cores talk to each other directly; there is no server in between.
 
 - **Discovery.** Each device advertises `_oper._tcp` over mDNS. Remote devices are added by address,
   because mDNS does not cross a tailnet.
@@ -181,6 +190,24 @@ menu has **Start at login** and the theme setting.
 - **Transfers.** Files are streamed in 1 MiB chunks to a hidden `.part` file, verified with BLAKE3, then
   renamed. Each transfer uses its own connection, so large files never block the chat.
 - **No storage.** Chat history lives in memory only and disappears when the app quits.
+
+Sending a file between two paired devices:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant S as Sender
+    participant R as Receiver
+    S->>R: Offer (file names and sizes)
+    Note over R: The user chooses Accept or Decline
+    R->>S: Accept (with resume offsets, if any)
+    loop Every 1 MiB chunk
+        S->>R: File data
+    end
+    S->>R: Done (BLAKE3 hash)
+    Note over R: Verify the hash, then rename the .part file
+    R->>S: Transfer complete
+```
 
 The message format is documented in [`.agents/protocol.md`](.agents/protocol.md).
 
