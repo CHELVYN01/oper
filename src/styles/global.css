@@ -13,12 +13,41 @@
   --sand: #f4f2ee;
   --line: #e4e1dc;
   --green: #1fa64a;
+  /* Text on an --ink fill (buttons, pills). */
+  --on-ink: #ffffff;
+  /* Sections that stay dark in both themes (open source, code). */
+  --night: #111111;
+  --night-line: #2c2c2c;
+  --line-strong: #cfcbc4;
+  --prose: #2a2a2a;
+  /* --ink as an "r, g, b" triple for canvas drawing. */
+  --ink-rgb: 17, 17, 17;
   --display: 'Jost', system-ui, sans-serif;
   --body: 'Inter Variable', system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, monospace;
   --wrap: 1280px;
   --pad: clamp(20px, 4vw, 48px);
   --radius: 22px;
+}
+
+/* Dark theme: same tokens, flipped. Follows the system unless the visitor picked one
+   (<html data-theme>, set by the early script in Base.astro and the header toggle). */
+:root { color-scheme: light; }
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --red-soft: #3a1717;
+  --ink: #f2f0ec;
+  --ink-2: #b5b1aa;
+  --ink-3: #8c8881;
+  --paper: #121211;
+  --sand: #1d1c1a;
+  --line: #2f2d2a;
+  --on-ink: #111111;
+  --night: #1a1917;
+  --night-line: #34322e;
+  --line-strong: #4a4742;
+  --prose: #d9d6d0;
+  --ink-rgb: 242, 240, 236;
 }
 
 * { box-sizing: border-box; }
@@ -64,9 +93,9 @@ a { color: inherit; }
 .btn:hover { transform: translateY(-1px); }
 .btn.primary { background: var(--red); border-color: var(--red); color: #fff; }
 .btn.primary:hover { background: #e82020; }
-.btn.dark { background: var(--ink); color: #fff; }
+.btn.dark { background: var(--ink); color: var(--on-ink); }
 .btn.ghost { background: transparent; }
-.btn.ghost:hover { background: var(--ink); color: #fff; }
+.btn.ghost:hover { background: var(--ink); color: var(--on-ink); }
 .btn.white { background: #fff; border-color: #fff; color: var(--ink); }
 .btn.sm { height: 40px; padding: 0 20px; font-size: 14px; }
 
@@ -74,6 +103,14 @@ a { color: inherit; }
   background: var(--sand);
   border-radius: var(--radius);
   padding: 28px;
+}
+
+/* Code blocks: Shiki writes the dark colors as --shiki-dark on each token. */
+:root[data-theme='dark'] .astro-code,
+:root[data-theme='dark'] .astro-code span {
+  color: var(--shiki-dark) !important;
+  font-style: var(--shiki-dark-font-style) !important;
+  font-weight: var(--shiki-dark-font-weight) !important;
 }
 
 hr.rule { border: 0; border-top: 1px solid var(--line); margin: 0; }

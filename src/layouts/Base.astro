@@ -20,7 +20,17 @@ const fullTitle = title ? `${title} — Oper` : `Oper — ${SITE.tagline}`;
     <meta property="og:description" content={description} />
     <meta property="og:image" content={new URL(url('/img/home.png'), Astro.site)} />
     <meta name="theme-color" content="#ff3030" />
-    <script is:inline>document.documentElement.classList.add('js');</script>
+    <meta name="color-scheme" content="light dark" />
+    <script is:inline>
+      // Theme before the first paint (no flash): the visitor's pick, else the system setting.
+      (function () {
+        var d = document.documentElement, pick = null;
+        d.classList.add('js');
+        try { pick = localStorage.getItem('oper.theme'); } catch (e) {}
+        var dark = pick ? pick === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+        d.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
   </head>
   <body>
     <Header />

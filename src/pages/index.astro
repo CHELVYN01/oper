@@ -120,13 +120,13 @@ const platforms = [
       <div class="route">
         <span class="label">The usual way · upload → wait → download</span>
         <svg viewBox="0 0 1000 170" role="img" aria-label="File goes from your laptop up to a cloud server, then down to your phone">
-          <path id="r-cloud" d="M60 130 C 260 130 300 50 500 50 C 700 50 740 130 940 130" fill="none" stroke="#bdbab4" stroke-width="2" stroke-dasharray="6 8" />
+          <path id="r-cloud" d="M60 130 C 260 130 300 50 500 50 C 700 50 740 130 940 130" fill="none" style="stroke: var(--line-strong)" stroke-width="2" stroke-dasharray="6 8" />
           <g class="cloud" transform="translate(500 50)">
             <circle r="34" cx="-22" cy="4" /><circle r="42" cx="16" cy="-8" /><circle r="28" cx="44" cy="10" /><rect x="-56" y="4" width="128" height="32" rx="16" />
           </g>
           <text x="500" y="60" text-anchor="middle" class="svg-label">someone else's server</text>
-          <rect width="12" height="8" x="-6" y="-4" fill="#9a9792"><animateMotion dur="6s" repeatCount="indefinite" rotate="auto"><mpath href="#r-cloud" /></animateMotion></rect>
-          <circle cx="60" cy="130" r="7" fill="#111" /><circle cx="940" cy="130" r="7" fill="#111" />
+          <rect width="12" height="8" x="-6" y="-4" style="fill: var(--ink-3)"><animateMotion dur="6s" repeatCount="indefinite" rotate="auto"><mpath href="#r-cloud" /></animateMotion></rect>
+          <circle cx="60" cy="130" r="7" style="fill: var(--ink)" /><circle cx="940" cy="130" r="7" style="fill: var(--ink)" />
           <text x="60" y="162" class="svg-label" text-anchor="middle">your laptop</text><text x="940" y="162" class="svg-label" text-anchor="middle">your phone</text>
         </svg>
       </div>
@@ -261,7 +261,7 @@ const platforms = [
   @keyframes swoosh-in { from { opacity: 0; translate: -40px 20px; scale: .4; rotate: -25deg; } }
   @keyframes float { 50% { translate: 6px -10px; rotate: 4deg; } }
   .hero-foot { display: flex; flex-wrap: wrap; gap: 28px; justify-content: space-between; align-items: end; }
-  .lead { font-size: clamp(19px, 1.7vw, 23px); color: var(--ink-2); max-width: 34ch; margin: 0; background: rgba(255, 255, 255, .8); }
+  .lead { font-size: clamp(19px, 1.7vw, 23px); color: var(--ink-2); max-width: 34ch; margin: 0; background: color-mix(in srgb, var(--paper) 80%, transparent); }
   .lead em { font-style: normal; color: var(--red); }
   .cta { display: flex; flex-wrap: wrap; gap: 14px; }
   .hint { margin: 24px 0 0; }
@@ -305,9 +305,9 @@ const platforms = [
   .tile p { margin: 0; font-size: 15px; opacity: .8; max-width: 34ch; }
   .tile.sand { background: var(--sand); }
   .tile.red { background: var(--red); color: #fff; }
-  .tile.ink { background: var(--ink); color: #fff; }
+  .tile.ink { background: var(--ink); color: var(--on-ink); }
   .tile.pink { background: var(--red-soft); }
-  .tile.soon { background: transparent; border: 1.5px dashed #cfcbc4; }
+  .tile.soon { background: transparent; border: 1.5px dashed var(--line-strong); }
   .badge { position: absolute; top: 30px; right: 30px; color: var(--red); }
   .glyph { width: 56px; height: 56px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
   .glyph .fill { fill: var(--red); stroke: none; }
@@ -318,9 +318,10 @@ const platforms = [
   @keyframes ping { from { opacity: 1; transform: scale(.4); } to { opacity: 0; transform: scale(1.15); } }
 
   /* ---- open source ---- */
-  .oss { position: relative; margin-top: clamp(110px, 13vw, 180px); background: var(--ink); color: #fff; overflow: hidden; padding: clamp(72px, 9vw, 128px) 0; }
-  .branches { position: absolute; right: -60px; top: -40px; width: min(640px, 70vw); fill: var(--ink); stroke: #2c2c2c; stroke-width: 3; }
-  .branches circle { stroke: var(--red); fill: var(--ink); }
+  .oss { position: relative; margin-top: clamp(110px, 13vw, 180px); background: var(--night); color: #fff; overflow: hidden; padding: clamp(72px, 9vw, 128px) 0; }
+  .branches { position: absolute; right: -60px; top: -40px; width: min(640px, 70vw); fill: var(--night); stroke: var(--night-line); stroke-width: 3; }
+  :global([data-theme='dark']) .oss { border-block: 1px solid var(--line); }
+  .branches circle { stroke: var(--red); fill: var(--night); }
   .branches path { stroke-dasharray: 1400; stroke-dashoffset: 1400; animation: draw 4s cubic-bezier(.4, 0, .2, 1) forwards; animation-play-state: paused; }
   .oss:has(.reveal.in) .branches path { animation-play-state: running; }
   .branches path:nth-child(2) { animation-delay: .4s; } .branches path:nth-child(3) { animation-delay: .8s; } .branches path:nth-child(4) { animation-delay: 1.2s; }
@@ -329,11 +330,11 @@ const platforms = [
   .oss h2 { font-size: clamp(52px, 8vw, 128px); margin-bottom: 28px; }
   .oss p { color: rgba(255, 255, 255, .72); max-width: 44ch; margin: 0; }
   .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 32px; margin: 40px 0; }
-  .stats div { border-top: 1px solid #333; padding-top: 14px; }
+  .stats div { border-top: 1px solid var(--night-line); padding-top: 14px; }
   .stats dt { font-size: 56px; line-height: 1; color: var(--red); }
   .stats dd { margin: 8px 0 0; color: rgba(255, 255, 255, .6); }
   .btn.ghost-light { border-color: rgba(255, 255, 255, .5); color: #fff; }
-  .btn.ghost-light:hover { background: #fff; color: var(--ink); }
+  .btn.ghost-light:hover { background: #fff; color: #111; }
   .codewin { margin: 0; background: #1a1a1a; border: 1px solid #2c2c2c; border-radius: 22px; overflow: hidden; transform: rotate(1.5deg); }
   .codewin figcaption { display: flex; align-items: center; gap: 7px; padding: 14px 18px; border-bottom: 1px solid #2c2c2c; color: rgba(255, 255, 255, .5); }
   .codewin figcaption i { width: 10px; height: 10px; border-radius: 50%; background: #3a3a3a; }
@@ -357,20 +358,20 @@ const platforms = [
   .c2 { right: 0; bottom: 4%; transform: rotate(3.5deg); }
   .collage:hover .c1 { transform: rotate(-6deg) translate(-12px, -8px); }
   .collage:hover .c2 { transform: rotate(5deg) translate(12px, 8px); }
-  .pin { position: absolute; background: var(--ink); color: #fff; padding: 7px 12px; border-radius: 999px; z-index: 2; }
+  .pin { position: absolute; background: var(--ink); color: var(--on-ink); padding: 7px 12px; border-radius: 999px; z-index: 2; }
   .p1 { left: 6%; top: 0; } .p2 { right: 4%; bottom: 0; background: var(--red); }
   .cap { position: absolute; right: 0; top: 2%; }
 
   /* ---- orbit ---- */
   .orbit-sec { display: grid; grid-template-columns: 1fr 1.1fr; gap: 48px; align-items: center; }
   .orbit { position: relative; aspect-ratio: 1; max-width: 560px; width: 100%; justify-self: center; --R: min(230px, 40vw); }
-  .ring { position: absolute; border-radius: 50%; border: 1.5px dashed #d4d0c9; inset: 9%; }
+  .ring { position: absolute; border-radius: 50%; border: 1.5px dashed var(--line-strong); inset: 9%; }
   .ring.r2 { inset: 30%; border-style: solid; border-color: var(--line); }
   .core { position: absolute; left: 50%; top: 50%; width: 26%; translate: -50% -50%; animation: float 6s ease-in-out infinite; }
   .spin { position: absolute; inset: 0; animation: spin 48s linear infinite; }
   .orbit:hover .spin, .orbit:hover .pill { animation-play-state: paused; }
   .planet { position: absolute; left: 50%; top: 50%; transform: rotate(var(--a)) translateX(var(--R)) rotate(calc(-1 * var(--a))); text-decoration: none; }
-  .pill { display: flex; flex-direction: column; align-items: center; gap: 2px; translate: -50% -50%; background: #fff; border: 1.5px solid var(--ink); border-radius: 999px; padding: 12px 22px; white-space: nowrap; animation: spin 48s linear infinite reverse; transition: background .2s, color .2s; }
+  .pill { display: flex; flex-direction: column; align-items: center; gap: 2px; translate: -50% -50%; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 999px; padding: 12px 22px; white-space: nowrap; animation: spin 48s linear infinite reverse; transition: background .2s, color .2s; }
   .pill b { font: 400 24px/1.1 var(--display); }
   .planet:hover .pill { background: var(--red); border-color: var(--red); color: #fff; }
   .planet:hover .pill .label { color: rgba(255, 255, 255, .8); }

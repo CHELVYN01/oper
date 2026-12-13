@@ -8,5 +8,6 @@ const host = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? 'oper.vercel.app';
 export default defineConfig({
   site: `https://${host}`,
   trailingSlash: 'always',
-  markdown: { shikiConfig: { theme: 'github-light' } },
+  // Both code themes are emitted; global.css picks the dark one under [data-theme='dark'].
+  markdown: { shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' }, defaultColor: 'light' } },
 });

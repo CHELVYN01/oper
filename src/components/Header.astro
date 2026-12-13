@@ -19,10 +19,17 @@ const isActive = (href: string) =>
     ))}
   </nav>
   <div class="actions">
-    <a href={url('/#donate')} class="label donate">♥ Donate</a>
+    <a href={url('/#donate')} class="label donate">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.4C1.4 7.6 3.6 4 7.2 4c2 0 3.6 1.1 4.8 2.8C13.2 5.1 14.8 4 16.8 4c3.6 0 5.8 3.6 4.5 7.1-1.8 4.8-9.3 9.4-9.3 9.4z" /></svg>
+      Donate
+    </a>
     <a href={SITE.repo} class="github" aria-label="Oper on GitHub" title="Oper on GitHub">
       <svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
     </a>
+    <button type="button" class="theme" aria-label="Switch to dark theme" title="Switch theme">
+      <svg class="moon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z" /></svg>
+      <svg class="sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" /></svg>
+    </button>
     <a href={url('/download/')} class="btn dark sm">Download</a>
   </div>
 </header>
@@ -38,9 +45,20 @@ const isActive = (href: string) =>
   nav a:hover, nav a.active { color: var(--ink); }
   nav a.active { box-shadow: inset 0 -1.5px 0 var(--red); }
   .actions { display: flex; gap: 20px; align-items: center; justify-content: flex-end; }
-  .donate { text-decoration: none; color: var(--red); }
+  .donate { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: var(--red); }
+  .donate svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; transition: fill .2s, transform .2s; }
+  .donate:hover svg { fill: currentColor; transform: scale(1.12); }
   .github { display: inline-flex; color: var(--ink-2); transition: color .2s; }
   .github:hover { color: var(--ink); }
+  .theme {
+    display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0;
+    border: 1.5px solid var(--line); border-radius: 50%; background: transparent;
+    color: var(--ink-2); cursor: pointer; transition: color .2s, border-color .2s;
+  }
+  .theme:hover { color: var(--ink); border-color: var(--ink); }
+  .theme svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .theme .sun, :global([data-theme='dark']) .theme .moon { display: none; }
+  :global([data-theme='dark']) .theme .sun { display: block; }
   .wrap-rule { max-width: calc(var(--wrap) - 2 * var(--pad)); margin: 0 auto; }
   @media (max-width: 760px) {
     .header { grid-template-columns: 1fr auto; height: auto; padding-top: 20px; padding-bottom: 16px; row-gap: 16px; }
@@ -48,3 +66,23 @@ const isActive = (href: string) =>
     .donate { display: none; }
   }
 </style>
+
+<script>
+  // Sun/moon toggle. A click stores the pick; with no pick the site follows the system.
+  const root = document.documentElement;
+  const button = document.querySelector<HTMLButtonElement>('.theme');
+  const media = matchMedia('(prefers-color-scheme: dark)');
+  const label = () => button?.setAttribute('aria-label', root.dataset.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+  label();
+  button?.addEventListener('click', () => {
+    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    root.dataset.theme = next;
+    try { localStorage.setItem('oper.theme', next); } catch {}
+    label();
+  });
+  media.addEventListener('change', () => {
+    let pick = null;
+    try { pick = localStorage.getItem('oper.theme'); } catch {}
+    if (!pick) { root.dataset.theme = media.matches ? 'dark' : 'light'; label(); }
+  });
+</script>
