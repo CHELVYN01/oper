@@ -154,13 +154,17 @@ bundled font (Jost) so it looks the same on Windows/Android. Logo: the "Swoosh" 
 - [x] Universal macOS `.dmg` build (GitHub Actions `build.yml`)
 - [x] Cross-OS testing on real devices — checklist: `docs/testing/cross-os.md`
 
-### Stage 3 — Android
+### Stage 3 — Android · **on hold**
+
+> Paused after the desktop release (v0.2.0) while the maintainer studies how the Rust core
+> (networking, mDNS, TLS, files) behaves on Android. Resumes once that plan is settled.
+
 - [ ] Android SDK/NDK setup, Tauri Android target
 - [ ] Network, storage, notification permissions
 - [ ] Mobile UI layout (device list → chat screen)
 - [ ] Share from other apps into Oper (Android share sheet)
 
-### Stage 4 — Extras
+### Stage 4 — Extras · done (v0.2.0)
 - [x] System notifications for incoming transfers
 - [x] Autostart / run in the tray (desktop)
 - [x] Dark theme

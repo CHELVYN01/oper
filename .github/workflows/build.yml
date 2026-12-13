@@ -95,7 +95,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # On a v* tag: publish every installer (plus SHA256SUMS.txt) as a GitHub pre-release.
+  # On a v* tag: publish every installer (plus SHA256SUMS.txt) as a GitHub release.
   release:
     name: Publish release
     needs: bundle
@@ -115,12 +115,29 @@ jobs:
           find dist -type f -exec cp {} upload/ \;
           cd upload && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
 
+      - uses: actions/checkout@v4
+        with:
+          path: src
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
+
+      # Notes = this version's section of CHANGELOG.md (if any) + GitHub's list of merged PRs.
+      # A tag with a suffix (v0.3.0-beta.1) is a pre-release; a plain vX.Y.Z is a normal release.
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' src/CHANGELOG.md > notes.md || true
+          flags=()
+          [[ "$version" == *-* ]] && flags+=(--prerelease)
+          [[ -s notes.md ]] && flags+=(--notes-file notes.md)
           gh release create "$GITHUB_REF_NAME" upload/* \
             --repo "$GITHUB_REPOSITORY" \
             --title "Oper $GITHUB_REF_NAME" \
             --generate-notes \
-            --prerelease
+            "${flags[@]}"

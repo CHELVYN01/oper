@@ -4,18 +4,20 @@
 
 ## Current status
 
-**Stage 1 — Desktop MVP** · done · **Stage 1b — Send Anything** · done · **Stage 2 — Windows & macOS** · done · **Stage 4 — Extras** · done
+**Desktop release v0.2.0** — Stages 1, 1b, 2 and 4 done; ready for daily use on Linux, Windows and macOS.
+**Stage 3 — Android** · on hold (the maintainer is studying how the Rust core works on Android).
 
 ## Next
 
-- [x] Apply the FigCraft "OPER 2026" design to the UI (English text)
-- [x] Linux firewall script
-- [x] Stage 2: cross-OS testing (maintainer, with `docs/testing/cross-os.md`)
-- [x] Stage 1b (see PLAN.md §7): folders, clipboard, resume + speed/ETA, gallery
-- [x] Stage 4 (see PLAN.md §7): notifications, tray/autostart, dark theme
-- [ ] **Stage 3 — Android** ← next
+- [x] Release v0.2.0 (desktop) — see `CHANGELOG.md`
+- [ ] Stage 3 — Android · **on hold** until the maintainer says go (don't start it unasked)
+- Otherwise: bug fixes and small polish on the desktop app
 
 ## Done
+
+- [x] Stage 4: system notifications, tray + start at login, dark theme
+- [x] Stage 1b: folders, clipboard, resume + pause + speed/ETA, code snippets, photo & video gallery
+- [x] Stage 2: Windows & macOS installers, cross-OS testing on real devices
 
 - [x] Linux firewall script (firewalld + ufw), shellcheck in CI
 - [x] File transfer with no size limit: Accept/Decline, progress, Cancel, disk-space check, BLAKE3, drag & drop
@@ -30,6 +32,13 @@
 - [x] First UI: device sidebar + local device info
 
 ## Session log
+
+### 2026-12-13 — release v0.2.0 (branch `release/v0.2.0`)
+- Docs tidied for a usable desktop release: README status/features/platforms, PLAN (Stage 3 on hold,
+  Stage 4 done), progress "Next", new `CHANGELOG.md`.
+- Version 0.1.0 → 0.2.0 (`package.json`, `package-lock.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`).
+- `build.yml`: a plain `vX.Y.Z` tag publishes a normal release, `vX.Y.Z-…` stays a pre-release;
+  release notes come from the tag's `CHANGELOG.md` section (plus GitHub's generated PR list).
 
 ### 2026-12-13 — dark theme (branch `feat/dark-theme`)
 - `app.css`: new tokens `paper` (page/card), `on-ink` (text on an `ink` fill), `code` (code card),

@@ -10,7 +10,8 @@ Peer-to-peer chat & file transfer between your own devices —<br/>
 **no server, no account, no shared folders.** Works on your LAN and anywhere over Tailscale.
 
 [![CI](https://github.com/CHELVYN01/oper/actions/workflows/ci.yml/badge.svg)](https://github.com/CHELVYN01/oper/actions)
-![Platforms](https://img.shields.io/badge/platforms-Linux%20·%20Windows%20·%20macOS%20·%20Android-FF3030)
+![Platforms](https://img.shields.io/badge/platforms-Linux%20·%20Windows%20·%20macOS-FF3030)
+[![Release](https://img.shields.io/github/v/release/CHELVYN01/oper?color=FF3030)](https://github.com/CHELVYN01/oper/releases/latest)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-tokio-000000?logo=rust&logoColor=white)
 ![Svelte](https://img.shields.io/badge/SvelteKit-Tailwind%20v4-FF3E00?logo=svelte&logoColor=white)
@@ -25,8 +26,9 @@ Peer-to-peer chat & file transfer between your own devices —<br/>
 </div>
 
 > [!NOTE]
-> **Status: Phase 1 in progress** (desktop MVP on Fedora). Not ready for daily use yet.
-> The screens below are UI mockups from the OPER 2026 design.
+> **Status: v0.2.0 — ready for daily use on Linux, Windows and macOS.**
+> Android is planned but on hold. The screens below are mockups from the OPER 2026 design.
+> What's new: [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 
@@ -37,7 +39,9 @@ Peer-to-peer chat & file transfer between your own devices —<br/>
 | 📦 **Send anything, any size** | Files, whole folders, photos & videos, clipboard |
 | ⏯️ **Resumable transfers** | Streaming with resume, progress and BLAKE3 integrity checks |
 | 🔒 **You stay in control** | Every incoming transfer needs **Accept / Decline**; only paired devices can send; TLS 1.3 |
-| 🖥️ **One codebase** | Linux, Windows, macOS and Android (Tauri 2) |
+| 🔔 **Runs in the background** | Lives in the tray, can start at login, notifies you when something arrives |
+| 🌗 **Light & dark** | Follows your system theme, or pick one |
+| 🖥️ **One codebase** | Linux, Windows and macOS today; Android planned (Tauri 2) |
 
 ## Screens
 
@@ -84,6 +88,16 @@ Each release includes `SHA256SUMS.txt` (`sha256sum -c SHA256SUMS.txt --ignore-mi
 
 Releases are published by GitHub Actions when a `v*` tag is pushed (**Build apps** workflow).
 Untagged builds (**Actions → Build apps → Run workflow**) are under the run's **Artifacts**.
+
+### Running in the background
+
+Closing the window keeps Oper running so files can still arrive — it lives in the tray
+(menu: **Open Oper** / **Quit Oper**). Quit with **Ctrl+Q** (⌘Q on macOS) or from the device-name menu
+on the home screen, where you can also turn on **Start at login** and pick a theme.
+
+On **GNOME** (Fedora, Ubuntu) the tray icon needs the AppIndicator extension
+(`sudo dnf install gnome-shell-extension-appindicator`, then log out and in). Without it, open Oper
+again from the app grid to bring the window back.
 
 ### macOS
 
@@ -140,7 +154,8 @@ Every PR runs CI plus a security pipeline (pentest suite, cargo/npm audit, secre
 
 ## Project docs
 
-- [PLAN.md](PLAN.md) — roadmap (in Indonesian)
+- [PLAN.md](PLAN.md) — roadmap
+- [CHANGELOG.md](CHANGELOG.md) — what changed in each release
 - [AGENTS.md](AGENTS.md) — instructions for AI coding agents (Claude Code, Codex)
 
 ## License
