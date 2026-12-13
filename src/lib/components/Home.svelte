@@ -2,6 +2,7 @@
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
   import AddDevice from "#lib/components/AddDevice.svelte";
+  import AppMenu from "#lib/components/AppMenu.svelte";
   import Swoosh from "#lib/components/Swoosh.svelte";
   import logo from "#lib/oper-icon.svg";
   import { chat } from "#lib/stores/chat.svelte.ts";
@@ -112,9 +113,7 @@
       <span class="size-1.5 rounded-full bg-ok"></span>
       Online<span class="hidden sm:inline">{devices.ip ? ` · LAN ${devices.ip}${devices.me ? `:${devices.me.port}` : ""}` : ""}</span>
     </span>
-    <span class="label hidden rounded-full bg-ink px-6 py-3 whitespace-nowrap text-white sm:inline md:px-8">
-      {devices.me ? `${devices.me.name} · ${osLabel(devices.me.os)}` : "…"}
-    </span>
+    <AppMenu />
   </header>
 
   <!-- Home always fits one screen: the page never scrolls; only the device list can scroll. -->
