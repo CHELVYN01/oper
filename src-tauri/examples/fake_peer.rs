@@ -8,7 +8,9 @@
 //! - press **Pair** in the app → the code is printed here and **approved automatically**
 //!   (testing only; the real app always waits for the user);
 //! - send a chat once paired → printed here and answered with `echo: …`;
-//! - send files → accepted automatically into `<tmp>/oper-fake-<name>/downloads`.
+//! - send files → accepted automatically into `<tmp>/oper-fake-<name>/downloads`;
+//! - chat `/send <path>` → this fake device sends that file/folder back to the app
+//!   (at `127.0.0.1:$OPER_APP_PORT`, default 53317), after 5 s, e.g. to test the incoming-file notification.
 
 use std::sync::{Arc, Mutex, Weak};
 
@@ -117,7 +119,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ..
             } => {
                 println!(">> Chat: {text}");
-                if let Some(n) = me2.lock().ok().and_then(|w| w.upgrade()) {
+                if let Some(path) = text.strip_prefix("/send ").map(str::trim) {
+                    let path = std::path::PathBuf::from(path);
+                    if let Some(n) = me2.lock().ok().and_then(|w| w.upgrade()) {
+                        tokio::spawn(async move {
+                            let port = std::env::var("OPER_APP_PORT")
+                                .ok()
+                                .and_then(|p| p.parse::<u16>().ok())
+                                .unwrap_or(53317);
+                            let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+                            // Time to click another window: notifications only show when Oper isn't focused.
+                            println!(">> Sending in 5 s…");
+                            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                            match n.send_files(&peer_id, vec![addr], vec![path]).await {
+                                Ok(id) => println!(">> Sending {id} to 127.0.0.1:{port}"),
+                                Err(e) => println!(">> Send failed: {e}"),
+                            }
+                        });
+                    }
+                } else if let Some(n) = me2.lock().ok().and_then(|w| w.upgrade()) {
                     tokio::spawn(async move {
                         let reply = format!("echo: {text}");
                         if let Err(e) = n.send_chat(&peer_id, &[], reply, format).await {

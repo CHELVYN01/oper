@@ -4,14 +4,16 @@
 
 ## Current status
 
-**Stage 1 — Desktop MVP** · done · **Stage 2 — Windows & macOS** · done (tested on real devices by the maintainer)
+**Stage 1 — Desktop MVP** · done · **Stage 1b — Send Anything** · done · **Stage 2 — Windows & macOS** · done · **Stage 4 — Extras** · in progress
 
 ## Next
 
 - [x] Apply the FigCraft "OPER 2026" design to the UI (English text)
 - [x] Linux firewall script
 - [x] Stage 2: cross-OS testing (maintainer, with `docs/testing/cross-os.md`)
-- [ ] **Stage 1b (see PLAN.md §7)** ← next: ~~folders~~, ~~clipboard~~, ~~resume + speed/ETA~~, ~~gallery~~ (done)
+- [x] Stage 1b (see PLAN.md §7): folders, clipboard, resume + speed/ETA, gallery
+- [ ] **Stage 4 (see PLAN.md §7)** ← next: ~~notifications~~, tray/autostart, dark theme
+- [ ] Stage 3 — Android (after Stage 4, maintainer's choice)
 
 ## Done
 
@@ -28,6 +30,15 @@
 - [x] First UI: device sidebar + local device info
 
 ## Session log
+
+### 2026-12-13 — system notifications (branch `feat/notifications`)
+- `src/lib/notify.ts`: `notify()` shows a system notification **only when Oper's window isn't focused**
+  (in the app the card + unread badge already say it); permission asked once; failures are swallowed.
+- Incoming offer → "<device> wants to send you something" + summary, size, "Open Oper to accept".
+  Incoming transfer saved → "Received from <device>" + summary. Nothing for chat, outgoing or failed transfers.
+- Names from the network are capped at 80 characters; on Linux `& < >` become entities (notification
+  servers read markup in the body). No Rust/protocol change; uses the already-installed notification plugin.
+- `fake_peer`: chat `/send <path>` makes it send that file/folder back to the app (`OPER_APP_PORT`, default 53317).
 
 ### 2026-12-12 — photo & video gallery (branch `feat/gallery`)
 - `kind: media` detected when every pick is a loose photo/video (`transfer::media_type`); the receiver re-checks it.
