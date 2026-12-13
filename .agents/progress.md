@@ -12,7 +12,7 @@
 - [x] Linux firewall script
 - [x] Stage 2: cross-OS testing (maintainer, with `docs/testing/cross-os.md`)
 - [x] Stage 1b (see PLAN.md §7): folders, clipboard, resume + speed/ETA, gallery
-- [ ] **Stage 4 (see PLAN.md §7)** ← next: ~~notifications~~, tray/autostart, dark theme
+- [ ] **Stage 4 (see PLAN.md §7)** ← next: ~~notifications~~, ~~tray/autostart~~, dark theme
 - [ ] Stage 3 — Android (after Stage 4, maintainer's choice)
 
 ## Done
@@ -30,6 +30,16 @@
 - [x] First UI: device sidebar + local device info
 
 ## Session log
+
+### 2026-12-13 — tray & start at login (branch `feat/tray`)
+- `src-tauri/src/tray.rs` (desktop only): tray icon with **Open Oper** / **Quit Oper**; the window's ✕ hides
+  Oper instead of quitting (notice "Oper is still running" once per run); `--hidden` start for the login item.
+- `lib.rs`: `tauri-plugin-single-instance` (opening Oper again shows the hidden window; skipped when `OPER_PORT`
+  is set), `tauri-plugin-autostart` (off by default), `quit_app` command, macOS Dock reopen.
+  The main window starts invisible (`visible: false`) and is shown in `setup` unless `--hidden`.
+- UI: the device-name pill on Home opens `AppMenu.svelte` (Start at login switch, Quit Oper); Ctrl+Q quits
+  (macOS keeps ⌘Q). Capability `desktop.json` (autostart enable/disable/is-enabled, desktop platforms only).
+- GNOME shows tray icons only with the AppIndicator extension; without it, reopen Oper from the app grid.
 
 ### 2026-12-13 — system notifications (branch `feat/notifications`)
 - `src/lib/notify.ts`: `notify()` shows a system notification **only when Oper's window isn't focused**

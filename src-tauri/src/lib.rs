@@ -4,6 +4,8 @@ pub mod clipboard;
 pub mod device;
 pub mod error;
 pub mod net;
+#[cfg(desktop)]
+pub mod tray;
 
 use std::sync::{Arc, Mutex};
 
@@ -363,6 +365,12 @@ fn pair_respond(state: tauri::State<'_, AppState>, peer_id: String, accept: bool
     state.node.respond(&peer_id, accept)
 }
 
+/// Quit Oper for real (the window's ✕ only hides it on desktop).
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
+
 /// Forget a trusted device (pairing required again).
 #[tauri::command]
 fn forget_device(state: tauri::State<'_, AppState>, device_id: String) -> bool {
@@ -371,7 +379,25 @@ fn forget_device(state: tauri::State<'_, AppState>, device_id: String) -> bool {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Opening Oper again shows the running copy. Skipped with `OPER_PORT`, which is how a second
+    // copy is started on purpose for testing.
+    #[cfg(desktop)]
+    let builder = if std::env::var_os("OPER_PORT").is_none() {
+        builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            tray::show_main(app)
+        }))
+    } else {
+        builder
+    };
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![tray::HIDDEN_ARG]),
+        ))
+        .on_window_event(tray::on_window_event);
+    builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -434,6 +460,21 @@ pub fn run() {
                 manual: manual.clone(),
             });
             spawn_probe_loop(app.handle().clone(), manual);
+
+            // The window starts hidden (config) so a login start never flashes it.
+            #[cfg(desktop)]
+            {
+                if let Err(e) = tray::setup(app) {
+                    eprintln!("[oper] tray icon unavailable: {e}");
+                }
+                if !tray::start_hidden(std::env::args()) {
+                    tray::show_main(app.handle());
+                }
+            }
+            #[cfg(mobile)]
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.show();
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -452,11 +493,17 @@ pub fn run() {
             send_clipboard,
             respond_offer,
             cancel_transfer,
-            pause_transfer
+            pause_transfer,
+            quit_app
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Oper")
         .run(|app, event| {
+            // macOS: clicking the Dock icon brings the hidden window back.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                tray::show_main(app);
+            }
             // Say goodbye on the network when the app closes. Take the handle first, release the lock,
             // then drop — so discovery callbacks don't wait on this lock.
             if let tauri::RunEvent::Exit = event

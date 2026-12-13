@@ -4,6 +4,7 @@
   import "@fontsource-variable/inter";
   import "@fontsource/jetbrains-mono/400.css";
   import "../app.css";
+  import { invoke } from "@tauri-apps/api/core";
   let { children } = $props();
 
   /** Our own small menu for selected text (the webview's adds "Copy link with highlight" etc.). */
@@ -20,6 +21,16 @@
     copyMenu = text ? { x: Math.min(e.clientX, innerWidth - 180), y: Math.min(e.clientY, innerHeight - 60), text } : null;
   }
 
+  /** Ctrl+Q quits (the window's ✕ only hides Oper). macOS has ⌘Q in its own app menu. */
+  function onKey(e: KeyboardEvent) {
+    if (e.key === "Escape") copyMenu = null;
+    const mac = navigator.userAgent.includes("Mac");
+    if (!mac && e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "q") {
+      e.preventDefault();
+      void invoke("quit_app");
+    }
+  }
+
   async function copySelection() {
     if (copyMenu) await navigator.clipboard.writeText(copyMenu.text);
     copyMenu = null;
@@ -29,7 +40,7 @@
 <svelte:window
   oncontextmenu={guardMenu}
   onpointerdown={(e) => copyMenu && !(e.target as Element).closest("[data-copy-menu]") && (copyMenu = null)}
-  onkeydown={(e) => e.key === "Escape" && (copyMenu = null)}
+  onkeydown={onKey}
   onscroll={() => (copyMenu = null)}
   onblur={() => (copyMenu = null)}
 />
