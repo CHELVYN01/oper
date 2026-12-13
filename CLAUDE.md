@@ -11,6 +11,8 @@
   and in fake_peer's terminal (fake_peer agrees automatically), then press "Codes match" in the app.
   Once paired, send a chat → fake_peer replies `echo: …`. Send files (Send file / drag & drop) →
   fake_peer accepts them automatically into `/tmp/oper-fake-<name>/downloads`.
+  Chat `/send <path>` to fake_peer → 5 s later it sends that file/folder to the app (test Accept/Decline and notifications;
+  click another window first, notifications only show when Oper isn't focused).
 - A second app on the same machine: `OPER_PORT=53320 npm run tauri dev` (different port).
 - Check the real app's TLS: `echo | openssl s_client -connect 127.0.0.1:53317 -tls1_3` (must be X25519MLKEM768;
   `-tls1_2` must be rejected).

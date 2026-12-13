@@ -8,6 +8,9 @@ import {
   type Transfer,
   type TransferEvent,
 } from "#lib/types.ts";
+import { formatBytes } from "#lib/format.ts";
+import { notify, offerSummary, safe } from "#lib/notify.ts";
+import { devices } from "#lib/stores/devices.svelte.ts";
 
 /** Max messages kept per device (memory only). */
 const MAX_KEEP = 1000;
@@ -27,6 +30,8 @@ class ChatStore {
   open: string | null = null;
   /** Files dropped on Home, waiting for a destination device to be picked. */
   pending = $state<string[]>([]);
+  /** Sender name of each incoming transfer, for the "received" notification. */
+  private senders: Record<string, string> = {};
 
   async init(): Promise<() => void> {
     const offTransfer = await listen<TransferEvent>(EVT_TRANSFER, (e) => this.onTransfer(e.payload));
@@ -82,7 +87,12 @@ class ChatStore {
         ts: Date.now(),
         status: "sent",
       });
-      if (incoming) this.bump(ev.peer_id);
+      if (incoming) {
+        this.bump(ev.peer_id);
+        this.senders[ev.transfer] = ev.name;
+        const linux = devices.me?.os === "linux";
+        void notify(`${safe(ev.name, false)} wants to send you something`, `${safe(offerSummary(ev.kind, ev.files), linux)} · ${formatBytes(ev.total)} · Open Oper to accept`);
+      }
       return;
     }
     const t = this.transfers[ev.transfer];
@@ -109,6 +119,12 @@ class ChatStore {
       t.reason = ev.reason;
       t.saved = ev.saved;
       if (ev.ok) t.done = t.total;
+      const from = this.senders[ev.transfer];
+      delete this.senders[ev.transfer];
+      if (t.incoming && ev.ok && from !== undefined) {
+        const linux = devices.me?.os === "linux";
+        void notify(`Received from ${safe(from, false)}`, `${safe(offerSummary(t.kind, t.files), linux)} · saved to Downloads`);
+      }
     }
   }
 

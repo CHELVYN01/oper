@@ -161,7 +161,7 @@ bundled font (Jost) so it looks the same on Windows/Android. Logo: the "Swoosh" 
 - [ ] Share from other apps into Oper (Android share sheet)
 
 ### Stage 4 — Extras
-- [ ] System notifications for incoming transfers
+- [x] System notifications for incoming transfers
 - [ ] Autostart / run in the tray (desktop)
 - [ ] Dark theme
 
