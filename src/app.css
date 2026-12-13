@@ -5,8 +5,17 @@
   --color-brand: #ff3030;
   --color-brand-dark: #e62222;
   --color-brand-soft: #ffebeb;
+  /* Page & card background. */
+  --color-paper: #ffffff;
+  /* Main text, borders, and the black pills / buttons. */
   --color-ink: #0e0e0e;
+  /* Text on an `ink` fill. */
+  --color-on-ink: #ffffff;
+  /* Code cards stay dark in both themes. */
+  --color-code: #0e0e0e;
   --color-surface: #f5f4f1;
+  /* Hover on a `surface` tile. */
+  --color-surface-hover: #eeece7;
   --color-line: #e6e3de;
   --color-muted: #6f6c68;
   --color-ok: #16a34a;
@@ -14,6 +23,28 @@
   --font-display: "Jost", "URW Gothic", system-ui, sans-serif;
   --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+/* Dark theme: same tokens, flipped. Follows the system unless the user picked one
+   (`<html data-theme>`, set from the Home menu — see `#lib/stores/theme.svelte.ts`). */
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --color-brand-dark: #ff4d4d;
+    --color-brand-soft: #3a1717;
+    --color-paper: #141413;
+    --color-ink: #f2f0ec;
+    --color-on-ink: #0e0e0e;
+    --color-code: #232220;
+    --color-surface: #1d1c1a;
+    --color-surface-hover: #262522;
+    --color-line: #2f2d2a;
+    --color-muted: #9b978f;
+    scrollbar-color: #3d3b37 transparent;
+  }
 }
 
 /* Small uppercase monospace label — used throughout the design. */
@@ -30,7 +61,7 @@ body {
   height: 100%;
 }
 body {
-  @apply bg-white font-sans text-ink antialiased;
+  @apply bg-paper font-sans text-ink antialiased;
 }
 ::selection {
   @apply bg-brand text-white;

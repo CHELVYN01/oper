@@ -7,7 +7,7 @@
   let { peer }: { peer: Peer } = $props();
 </script>
 
-<section class="flex min-w-0 flex-1 flex-col bg-white">
+<section class="flex min-w-0 flex-1 flex-col bg-paper">
   <header class="border-b border-line px-6 py-5 lg:px-16 lg:py-6">
     <h2 class="truncate font-display text-[30px] lg:text-[40px] leading-tight uppercase">{peer.name}</h2>
     <p class="label mt-1 flex items-center gap-2 text-muted">

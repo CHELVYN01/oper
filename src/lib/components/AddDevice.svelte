@@ -44,7 +44,7 @@
 </script>
 
 {#if variant === "bar"}
-  <form class="rounded-[20px] border border-line bg-white px-5 py-[clamp(10px,1.8vh,16px)] md:px-6" onsubmit={submit}>
+  <form class="rounded-[20px] border border-line bg-paper px-5 py-[clamp(10px,1.8vh,16px)] md:px-6" onsubmit={submit}>
     <div class="flex items-center gap-3 md:gap-5">
       <span class="text-2xl leading-none font-light">+</span>
       <label class="min-w-0 flex-1">
@@ -61,7 +61,7 @@
       </label>
       <button
         type="submit"
-        class="shrink-0 rounded-full border border-ink px-5 py-2 font-medium whitespace-nowrap md:px-7 transition hover:bg-ink hover:text-white disabled:opacity-40"
+        class="shrink-0 rounded-full border border-ink px-5 py-2 font-medium whitespace-nowrap md:px-7 transition hover:bg-ink hover:text-on-ink disabled:opacity-40"
         disabled={busy || !input.trim()}>{busy ? "Checking…" : "Connect"}</button
       >
     </div>
@@ -75,12 +75,12 @@
     {/if}
   </form>
 {:else if open}
-  <form class="space-y-3 rounded-[16px] border border-line bg-white p-4" onsubmit={submit}>
+  <form class="space-y-3 rounded-[16px] border border-line bg-paper p-4" onsubmit={submit}>
     <label class="label block text-muted" for="add-device">Add a remote device</label>
     <!-- svelte-ignore a11y_autofocus -->
     <input
       id="add-device"
-      class="w-full rounded-xl border border-line px-3 py-2 text-sm outline-none focus:border-ink"
+      class="w-full rounded-xl border border-line px-3 py-2 text-sm bg-transparent outline-none focus:border-ink"
       placeholder="192.168.1.20 or laptop-b.ts.net"
       bind:value={input}
       disabled={busy}
@@ -108,7 +108,7 @@
     </div>
   </form>
 {:else}
-  <button class="w-full rounded-full border border-ink py-3 font-medium transition hover:bg-ink hover:text-white" onclick={() => (open = true)}>
+  <button class="w-full rounded-full border border-ink py-3 font-medium transition hover:bg-ink hover:text-on-ink" onclick={() => (open = true)}>
     + Add device
   </button>
 {/if}

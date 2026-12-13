@@ -163,7 +163,7 @@ bundled font (Jost) so it looks the same on Windows/Android. Logo: the "Swoosh" 
 ### Stage 4 — Extras
 - [x] System notifications for incoming transfers
 - [x] Autostart / run in the tray (desktop)
-- [ ] Dark theme
+- [x] Dark theme
 
 ## 8. Limits & notes
 

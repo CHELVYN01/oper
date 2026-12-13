@@ -28,7 +28,7 @@
       {@const unread = peer.device_id ? (chat.unread[peer.device_id] ?? 0) : 0}
       <button
         class="flex w-full items-center gap-3 rounded-[14px] px-4 py-3 text-left transition lg:px-5 lg:py-3.5
-          {active ? 'bg-brand text-white' : 'border border-line bg-white hover:border-ink'}"
+          {active ? 'bg-brand text-white' : 'border border-line bg-paper hover:border-ink'}"
         onclick={() => (devices.selectedId = peer.id)}
       >
         <span class="min-w-0 flex-1">
@@ -51,7 +51,7 @@
         <div class="group relative">
           <button
             class="flex w-full items-center gap-3 rounded-[14px] border border-line px-5 py-3.5 text-left
-              {devices.selectedId === peer.id ? 'bg-white' : 'hover:bg-white'}"
+              {devices.selectedId === peer.id ? 'bg-paper' : 'hover:bg-paper'}"
             onclick={() => (devices.selectedId = peer.id)}
           >
             <span class="min-w-0 flex-1 truncate font-display text-[21px] text-muted uppercase">{peer.name}</span>

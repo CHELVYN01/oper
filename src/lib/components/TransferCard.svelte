@@ -50,7 +50,7 @@
 </script>
 
 {#if t.status === "offered"}
-  <div class="w-[480px] max-w-[95%] rounded-[18px] border border-ink bg-white p-6">
+  <div class="w-[480px] max-w-[95%] rounded-[18px] border border-ink bg-paper p-6">
     <p class="label text-brand">{status}</p>
     <p class="mt-3 text-[20px] font-semibold">
       {peerName} wants to send {folder
@@ -124,7 +124,7 @@
     </div>
   </div>
 {:else}
-  <div class="w-[440px] max-w-[95%] rounded-[18px] border border-line bg-white p-5">
+  <div class="w-[440px] max-w-[95%] rounded-[18px] border border-line bg-paper p-5">
     <div class="flex items-center gap-4">
       <span class="label grid size-12 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">{tag}</span>
       <div class="min-w-0 flex-1">
